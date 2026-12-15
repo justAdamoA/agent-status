@@ -1,0 +1,42 @@
+{
+  "agent-status": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "~/.local/bin/agent-status hook agy",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question|run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/agent-status hook agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question|run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/agent-status hook agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "~/.local/bin/agent-status hook agy",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+[tasks.test]
+description = "Run unit and app tests"
+run = "./scripts/test.sh"
+
+[tasks."test:opencode"]
+description = "Test OpenCode plugin and installer (Node.js 22.18+)"
+run = "node --test Tests/run-opencode-tests.ts"
+
+[tasks.coverage]
+description = "Run tests with llvm-cov coverage report"
+run = "./scripts/test.sh --coverage"
+
+[tasks.build]
+description = "Build AgentStatus.app and CLI into ./dist"
+run = "./scripts/build-app.sh"
+
+[tasks.install]
+description = "Build and install app, CLI, and auto-detected hooks"
+run = "./scripts/install.sh"
+
+[tasks."install:no-hooks"]
+description = "Build and install app and CLI only (skip all hooks)"
+run = "./scripts/install.sh --no-hooks"
+
+[tasks."install:all-hooks"]
+description = "Build and install app, CLI, and all supported agent hooks"
+run = "./scripts/install.sh --all-hooks"
+
+[tasks."install:opencode"]
+description = "Install only the OpenCode plugin (requires existing CLI)"
+run = "./scripts/install-opencode-plugin.sh"
+
+[tasks."remove:opencode"]
+description = "Remove only the OpenCode plugin"
+run = "./scripts/install-opencode-plugin.sh --remove"
+
+[tasks.uninstall]
+description = "Remove app, CLI, LaunchAgent, and hooks"
+run = "./scripts/uninstall.sh"
+
+[tasks."uninstall:purge"]
+description = "Uninstall everything and delete saved preferences"
+run = "./scripts/uninstall.sh --purge-prefs"
+
+[tasks.format]
+description = "Format Swift files in place (swift format)"
+run = "swift format --in-place --configuration .swift-format -r Sources Tests"
+
+[tasks.lint]
+description = "Check Swift formatting and style strictly"
+run = "swift format lint --strict --configuration .swift-format -r Sources Tests"
+
+[tasks.ci]
+description = "Run lint, coverage, and build (matches CI)"
+depends = ["lint", "coverage", "build"]
+
+[tasks.clean]
+description = "Remove build artifacts (.build, .build-swiftc, dist)"
+run = "rm -rf .build .build-swiftc dist"

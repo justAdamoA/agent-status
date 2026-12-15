@@ -1,0 +1,22 @@
+# Build outputs & caches
+.build/
+.build-swiftc/
+.swiftpm/
+dist/
+__pycache__/
+*.pyc
+
+# Local notes & brainstorming
+docs/
+
+# macOS & editor files
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/

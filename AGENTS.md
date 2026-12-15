@@ -1,0 +1,93 @@
+# AGENTS.md — AgentStatus
+
+Native macOS floating 4-light status indicator (`🟢 Done`, `🔴 Failed`, `🔵 Question`, `🟡 Approval` + `🟠 Working` border) for AI coding agents, built in pure Swift / AppKit / SwiftUI with **zero external dependencies**.
+
+## Build, Test & Install
+
+Use `make`, `mise`, or the shell scripts — **do not rely on `swift build` / `swift test`**, because Macs with Command Line Tools only (without full Xcode) can hit SwiftPM `ManifestAPI` mismatches.
+
+```bash
+# Run core + app/IPC tests (or with llvm-cov coverage report)
+make test           # ./scripts/test.sh
+make coverage       # ./scripts/test.sh --coverage
+make test-opencode  # node --test Tests/run-opencode-tests.ts (Node 22.18+)
+
+# Format & lint Swift code (built-in Swift 6 `swift format` + .swift-format)
+make format
+make lint           # strict check, matches CI
+
+# Build release binaries + AgentStatus.app (with AppIcon.icns) into ./dist
+make build          # ./scripts/build-app.sh
+
+# Run full local CI check (lint + coverage + build)
+make ci
+
+# Install ~/Applications/AgentStatus.app, ~/.local/bin/agent-status, auto-detected hooks, and launch
+make install
+make install ARGS="--no-build"         # Skip rebuild if dist/ is already fresh
+make install ARGS="--no-hooks"         # App + CLI only
+make install ARGS="--agy --codex --pi --opencode" # Explicit hook selection
+make install-opencode-plugin                      # OpenCode plugin only (no rebuild/restart)
+make remove-opencode-plugin                       # Remove OpenCode plugin only
+
+# Uninstall app, CLI, LaunchAgent, and hooks
+make uninstall
+make uninstall ARGS="--purge-prefs"
+```
+
+Always run `make format` and `make ci` (or `make lint`, `make test`, and `make build`) after code changes.
+
+## Project Layout
+
+- `Sources/AgentStatusCore/` — Shared static library (`libAgentStatusCore.a`):
+  - `Models.swift` — `LightStatus`, `FocusTarget`, `StatusEvent`, `WorkingSession`, `IPCAction`, `IPCRequest`, `IPCResponse`
+  - `IPCProtocol.swift` — POSIX `AF_UNIX` client (`IPCClient`) over `~/Library/Caches/AgentStatus/ipc.sock` (override via `AGENT_STATUS_SOCKET`)
+  - `AgyHookProcessor.swift` — Antigravity (`agy`) lifecycle hook classifier + transcript/markdown summarizer
+  - `CodexHookProcessor.swift` — Modern OpenAI Codex CLI (`~/.codex/hooks.json`) hook classifier
+  - `SessionFileParser.swift` — Passive JSONL parser for Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`)
+- `Sources/AgentStatusApp/` — Native macOS accessory app (`LSUIElement = true`, no Dock icon):
+  - `main.swift` / `AppDelegate.swift` — App entry (`MainActor.assumeIsolated`), menu bar `NSStatusItem` & live 4-dot icon, LaunchAgent toggle (`~/Library/LaunchAgents/com.justadamoa.agent-status.plist`)
+  - `StatusStore.swift` — `@MainActor` source of truth for active lights, `workingSessions`, 2s approval debounce timers, stale-session auto-expiry, Quiet Mode, passive watcher yield, and injectable `UserDefaults` preferences
+  - `SocketServer.swift` — POSIX `AF_UNIX` `SOCK_STREAM` server (`0700` dir / `0600` socket permissions, newline-delimited JSON)
+  - `SessionFileWatcher.swift` — Passive zero-hook watcher polling local Claude/Codex session files (yields automatically to real hooks)
+  - `FloatingPillWindow.swift` — `NonActivatingPanel` (`NSPanel`, `canBecomeKey = false`, `level = .statusBar`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`), persists position & resizes cleanly for all 4 formats
+  - `PillView.swift` — SwiftUI widget supporting 4 formats (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, `WorkingBorderStyle` (`Off`/`Static`/`Pulsing`), `LightGlowStyle` (`Static`/`Pulsing`), and right-click menu
+  - `HoverPopover.swift` — Floating non-activating hover card (auto-positioned left/right or above/below depending on widget format and screen side)
+  - `AppFocuser.swift` — Click-to-focus via `__CFBundleIdentifier` / `TERM_PROGRAM` fallback, plus exact iTerm2 tab/split-pane AppleScript focus (`ITERM_SESSION_ID`) and `tmux` pane selection (`TMUX_PANE`)
+  - `SoundPlayer.swift` — Built-in macOS `/System/Library/Sounds/*.aiff` playback (`Glass`, `Basso`, `Ping`, `Submarine`) with configurable volume and style
+  - `NotificationManager.swift` — `UNUserNotificationCenter` banners with per-status right-side `UNNotificationAttachment` badge PNGs, prompt subtitle + reply snippet, and click-to-focus fallback via `userInfo`
+- `Sources/agent-status-cli/main.swift` — Fast native CLI (`set`, `working start|stop`, `clear`, `status`, `ping`, `hook agy`, `hook codex`)
+- `hooks/` — Hook configs & safe JSON installers (`agy-hooks.json`, `install-agy-hooks.py`, `codex-hooks.json`, `install-codex-hooks.py`, `pi/agent-status.ts`, `opencode/agent-status.ts`)
+- `scripts/` — `build-app.sh`, `test.sh`, `install.sh`, `uninstall.sh`, `install-opencode-plugin.sh`, `generate-icon.swift`
+- `Tests/` — `run-tests.swift` (core unit tests), `run-app-tests.swift` (`StatusStore`, `SocketServer`, `SoundPlayer`, and live `IPCClient` round-trip tests; both run via `./scripts/test.sh`), `run-opencode-tests.ts` (OpenCode V2 plugin & installer tests via `make test-opencode`), and `AgentStatusCoreTests/CoreTests.swift` (Swift Testing mirror)
+- `.github/workflows/ci.yml` — macOS CI (`swift format lint --strict`, `shellcheck scripts/*.sh`, `./scripts/test.sh --coverage`, `node --test Tests/run-opencode-tests.ts`, `./scripts/build-app.sh`)
+- `.swift-format`, `Makefile`, `mise.toml` — Formatting config and task runners
+- `assets/` — `AppIcon.png` (2000×2000 RGBA source icon) and README preview screenshots
+- `docs/TODO.md` — Local/gitignored roadmap & planned integrations (plus `docs/IDEAS.md` for brainstorming)
+
+## IPC & Hook Contracts
+
+- **IPC transport**: Single-line JSON over `~/Library/Caches/AgentStatus/ipc.sock` (mode `0700` dir / `0600` socket, ISO-8601 dates). Actions: `set`, `clear`, `status`, `ping`, `working_start`, `working_stop`.
+- **Fail-open hooks**: `agent-status hook <provider>` must always print `{}` to stdout and exit `0` even if `AgentStatus.app` isn't running (short 1s socket timeout) so it never blocks or breaks an agent loop.
+- **Working sessions**: Keyed by `conversationId` / `--id`. Any `set` event for a `conversationId` removes it from `workingSessions`; `working_start` clears stale finished lights for that `conversationId` and refreshes `updatedAt` (used by configurable `Auto-Expire`).
+- **Debounced approvals**: `IPCRequest.delaySeconds` schedules a cancellable timer in `StatusStore`. Used for guessed `agy` approvals (`10.0s` for `BypassSandbox: true` `run_command` to avoid false positives on Always-Allowed network commands, `2.0s` for outside-workspace edits) so Always-Allowed calls cancel silently on `PostToolUse`. Explicit prompts (`ask_question`, `RequestFeedback`, Codex `PermissionRequest`) fire immediately (`delaySeconds == nil`).
+
+## macOS & Toolchain Gotchas (Do Not Regress)
+
+1. **No SwiftUI `@State` macro in `AgentStatusApp`**: On newer macOS SDKs with Command Line Tools only, `@State` expands via `SwiftUIMacros` which isn't shipped in CLT. Use `@StateObject` / `@ObservedObject` on tiny `ObservableObject` holders instead.
+2. **No `.repeatForever` animations in `NSPanel`/`NSHostingView`**: Repeating CoreAnimation transactions can linger after state turns off. Use a `TimelineView(.animation(minimumInterval: 1.0 / 30.0))` that is **only mounted while pulsing is active** so idle state uses 0% CPU and snaps cleanly to static.
+3. **Measure before positioning**: Always use `NSHostingView` and compute `fittingSize` before calling `setFrameOrigin` / `setFrame`, clamped inside `visibleFrame` (never hardcode vertical pill dimensions in `FloatingPillWindowController`).
+4. **`.icns` generation**: `scripts/generate-icon.swift` writes `"TOC "` + modern PNG-only chunks (`ic11`, `ic12`, `ic07`, `ic13`, `ic08`, `ic14`, `ic09`, `ic10`) directly from `assets/AppIcon.png` — do **not** add `icp4`/`icp5`/`icp6` (causes garbled thumbnails in macOS `IconServices`) and do not depend on `iconutil`/`sips` (breaks in sandboxes).
+5. **Notification Center**:
+   - `UNNotificationAttachment` **moves** the attached file into its own store, so write a fresh temp PNG copy per notification from `badgePNGCache`.
+   - Keep `content.sound = nil` so `SoundPlayer` remains the single source of audio (no double-ding).
+   - Always include `bundleId`/`itermSessionId`/`tmuxPane` in `content.userInfo` so clicking a banner still focuses the source even if the light was already cleared.
+6. **Zero external dependencies**: Keep all runtime code pure Swift + Apple system frameworks (`AppKit`, `SwiftUI`, `Combine`, `UserNotifications`, `CoreGraphics`, `Darwin`).
+7. **Formatting & CI**: Use Apple's built-in `swift format` with `.swift-format` (4-space indent, 120-char line length) and keep `scripts/*.sh` ShellCheck-clean — do **not** add SwiftLint (requires full Xcode on macOS).
+8. **AppleScript safety**: Never interpolate untrusted strings into AppleScript source; pass arguments via `on run argv` (`item 1 of argv`) as in `AppFocuser.swift`.
+
+## Adding a New Agent Integration
+
+1. Add a `<Agent>HookProcessor.swift` in `Sources/AgentStatusCore/` (or a lightweight native extension like `hooks/pi/agent-status.ts`) mapping the agent's **current** lifecycle events to `working_start`, `set` (`done`/`failed`/`question`/`approval`), and `clear`.
+2. Wire it into `Sources/agent-status-cli/main.swift` (if CLI hook-based) and add safe idempotent install/remove support to `scripts/install.sh` and `scripts/uninstall.sh`.
+3. Add unit tests in `Tests/run-tests.swift` and update `README.md` and `docs/TODO.md`.
