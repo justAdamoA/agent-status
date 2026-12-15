@@ -315,7 +315,7 @@ make ci             # or: mise run ci
 
 ### Contributing & Pull Requests
 
-GitHub Actions (`.github/workflows/ci.yml`) runs formatting/lint (`swift format`, `ShellCheck`), tests with coverage, and the release app build on `macos-15` for every PR. Before opening a PR from a fork, run `make format && make ci` (or `mise run format && mise run ci`) so formatting, tests, and the app build all pass cleanly.
+GitHub Actions (`.github/workflows/ci.yml`) runs formatting/lint (`swift format`, `ShellCheck`), tests with coverage, and the release app build on `macos-15` for every PR. Before opening a PR from a fork, run `make format && make ci` (or `mise run format && mise run ci`) and use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `ci:`, `refactor:`, `test:`).
 
 ### Project Layout
 
