@@ -14,7 +14,7 @@
   "tabWidth": 4,
   "orderedImports": {
     "includeConditionalImports": false,
-    "shouldGroupImports": false
+    "shouldGroupImports": true
   },
   "rules": {
     "AllPublicDeclarationsHaveDocumentation": false,

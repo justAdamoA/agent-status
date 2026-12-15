@@ -1,6 +1,6 @@
-@testable import AgentStatusCore
 import Foundation
 import Testing
+@testable import AgentStatusCore
 
 @Suite("AgentStatusCore Tests")
 struct CoreTests {
