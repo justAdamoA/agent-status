@@ -21,7 +21,9 @@ jobs:
         run: swift format lint --strict --configuration .swift-format -r Sources Tests
 
       - name: Lint shell scripts (ShellCheck)
-        run: shellcheck scripts/*.sh
+        run: |
+          command -v shellcheck >/dev/null || brew install shellcheck
+          shellcheck scripts/*.sh
 
       - name: Run tests with coverage
         run: ./scripts/test.sh --coverage
