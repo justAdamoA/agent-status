@@ -26,6 +26,7 @@
 - [Supported Agent Integrations](#supported-agent-integrations)
   - [Antigravity (`agy`)](#antigravity-agy)
   - [OpenCode V2](#opencode-v2)
+  - [Claude Code](#claude-code)
   - [OpenAI Codex CLI](#openai-codex-cli)
   - [Pi Coding Agent](#pi-coding-agent)
 - [Roadmap](#roadmap)
@@ -128,7 +129,7 @@ All visual and audio preferences are available from both the **menu bar icon** a
 ## Requirements
 
 - macOS 14 (Sonoma) or later (Apple Silicon or Intel)
-- Apple Command Line Tools (`xcode-select --install` — provides `swiftc` and `python3`; the full Xcode app is **not** required; `python3` is only used by the optional `agy` hook installer, never at runtime)
+- Apple Command Line Tools (`xcode-select --install` — provides `swiftc` and `python3`; the full Xcode app is **not** required; `python3` is only used by the optional `agy`, Codex, and Claude Code hook installers, never at runtime)
 
 ## Quick Install
 
@@ -147,6 +148,8 @@ This compiles native binaries, installs:
   - **OpenAI Codex CLI** — `~/.codex/hooks.json` *(if `~/.codex` exists)*
   - **Pi** — `~/.pi/agent/extensions/agent-status.ts` *(if `~/.pi` exists)*
 
+**Claude Code** is opt-in and never auto-detected, because its hooks live in your own `~/.claude/settings.json`: add `ARGS="--claude"` (see below) or run `make install-claude-hooks`.
+
 and launches `AgentStatus.app`.
 
 ### Choosing what to install
@@ -157,7 +160,7 @@ You don’t need to install every integration — pick whichever flow fits:
 # 1. Recommended: auto-detect and wire up only agents you already have
 make install                                  # or: mise run install
 
-# 2. Pick only specific agents (combine any of --agy, --opencode, --codex, --pi)
+# 2. Pick only specific agents (combine any of --agy, --opencode, --codex, --pi, --claude)
 make install ARGS="--agy --opencode"          # or: mise run install -- --agy --opencode
 
 # 3. App + CLI only (wire up hooks yourself or use the CLI directly)
@@ -169,9 +172,14 @@ make install ARGS="--no-build --agy --opencode"
 # 5. Add or remove just the OpenCode plugin (no rebuild or app restart)
 make install-opencode-plugin                  # or: mise run install:opencode
 make remove-opencode-plugin                   # or: mise run remove:opencode
+
+# 6. Add or remove just the Claude Code hooks (edits ~/.claude/settings.json; no rebuild or app restart)
+make install-claude-hooks ARGS="--dry-run"    # preview the exact diff, writes nothing
+make install-claude-hooks                     # or: mise run install:claude
+make remove-claude-hooks                      # or: mise run remove:claude
 ```
 
-Other flags: `--no-launch` (skip launching the app), `--all-hooks` / `make install-all-hooks` (force-install hooks for all 4 agents even if their config directories don’t exist yet).
+Other flags: `--no-launch` (skip launching the app), `--all-hooks` / `make install-all-hooks` (force-install hooks for all 5 agents, including Claude Code, even if their config directories don’t exist yet).
 
 ### Uninstall
 
@@ -261,6 +269,23 @@ All commands use an explicit `opencode:<session ID>` so multiple sessions and An
 
 **Limits:** Local server only. The plugin observes events after loading; already-pending input may need a new prompt. OpenCode's shared server does not reliably identify each client's terminal, so the plugin omits inherited terminal/pane focus targets rather than activating an unrelated terminal (see [Click-to-Focus & macOS Permissions](#click-to-focus--macos-permissions)). Missing CLI/app/socket never blocks agent execution.
 
+### Claude Code
+
+Added to `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` by `hooks/install-claude-hooks.py` (opt-in: `make install ARGS="--claude"` or `make install-claude-hooks`) via `agent-status hook claude`. The installer only adds its own entries next to your existing hooks, keeps a one-time backup (`settings.json.agent-status.bak`), refuses to touch a file that is not valid JSON, and `--dry-run` shows the diff first. Already-running Claude Code sessions may need a restart to pick up new hooks.
+
+| Light | Claude Code Hook Event |
+| --- | --- |
+| 🟠 **Working border** | `UserPromptSubmit`, `PostToolUse`, and `PostToolUseFailure` (not for interrupted tools) |
+| 🟡 **Approval** | `PermissionRequest` *(immediate native event; tools auto-approved by your permission mode never fire it)* |
+| 🔵 **Question** | `AskUserQuestion` (via `PermissionRequest`), `Notification` of type `elicitation_dialog`/`agent_needs_input`, or `Stop` where the final line ends with `?` |
+| 🟢 **Done** | `Stop` |
+| 🔴 **Failed** | `StopFailure` (API errors, auth failures, rate limits) |
+| *(Auto-clear)* | `Interrupt` (Esc) and `SessionEnd` (`/exit`) clear that session's lights |
+
+Click-to-focus works the same as Antigravity: hooks run inside your terminal, so the app, iTerm2 tab/pane, and tmux pane are all known.
+
+**Limits:** Non-interactive runs (`claude -p` / SDK, `CLAUDE_CODE_ENTRYPOINT=sdk-cli`) are ignored; only sessions you can see show lights. Permission prompts that Claude Code reports only as a `Notification` (for example sandbox network-access prompts) show no 🟡. The *Watch Session Files* fallback still covers Claude Code without hooks and yields automatically once hooks report for a session. A missing CLI, app, or socket never blocks Claude Code (the hook command exits 0 with no output).
+
 ### OpenAI Codex CLI
 
 Wired into modern `~/.codex/hooks.json` (see [hooks/codex-hooks.json](hooks/codex-hooks.json)) via `agent-status hook codex` *(run `/hooks` inside Codex once to trust newly added hooks)*:
@@ -284,7 +309,7 @@ Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-
 
 ## Roadmap
 
-- [ ] **More agent integrations** — first-class hooks for Claude Code and additional CLI agents
+- [ ] **More agent integrations** — first-class hooks for additional CLI agents
 - [ ] **OpenCode click-to-focus** — client-side terminal focus or optional fallback terminal for shared-server sessions
 - [ ] **Easier macOS distribution** — Homebrew cask and signed `.dmg` installer
 - [ ] **Cross-platform desktop** — Windows and Linux support
@@ -301,6 +326,9 @@ make coverage       # or: mise run coverage
 
 # OpenCode plugin and installer tests (Node.js 22.18+; no npm dependencies)
 make test-opencode  # or: mise run test:opencode
+
+# Claude Code hook installer tests (Python 3 standard library; temp directories only)
+make test-claude    # or: mise run test:claude
 
 # Format & lint Swift code (uses built-in Swift 6 `swift format` + .swift-format)
 make format         # or: mise run format
@@ -321,11 +349,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs formatting/lint (`swift format`
 
 ```text
 Sources/
-  AgentStatusCore/   # Shared models, Unix socket IPC client, agy/codex hook classifiers, session file parser
+  AgentStatusCore/   # Shared models, Unix socket IPC client, agy/codex/claude hook classifiers, session file parser
   AgentStatusApp/    # macOS floating widget, hover card, menu bar, notifications, sound player, app focuser
-  agent-status-cli/  # Native CLI (`set`, `working`, `clear`, `status`, `ping`, `hook <agy|codex>`)
+  agent-status-cli/  # Native CLI (`set`, `working`, `clear`, `status`, `ping`, `hook <agy|codex|claude>`)
 Tests/               # Core (`run-tests.swift`) and app/IPC (`run-app-tests.swift`) test suites (~91% core & store coverage)
-hooks/               # Antigravity, Codex, and Pi hook configs & safe installers
+hooks/               # Antigravity, Codex, Claude Code, and Pi hook configs & safe installers
   opencode/          # Optional OpenCode V2 plugin (separate install/remove targets)
 scripts/             # build-app.sh, test.sh, install.sh, uninstall.sh, generate-icon.swift
 .github/workflows/   # macOS CI workflow (format lint, tests with coverage, app build)

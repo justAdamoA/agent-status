@@ -11,6 +11,7 @@ Use `make`, `mise`, or the shell scripts — **do not rely on `swift build` / `s
 make test           # ./scripts/test.sh
 make coverage       # ./scripts/test.sh --coverage
 make test-opencode  # node --test Tests/run-opencode-tests.ts (Node 22.18+)
+make test-claude    # python3 Tests/test_claude_hooks.py (Claude hook installer; temp dirs only)
 
 # Format & lint Swift code (built-in Swift 6 `swift format` + .swift-format)
 make format
@@ -29,6 +30,9 @@ make install ARGS="--no-hooks"         # App + CLI only
 make install ARGS="--agy --codex --pi --opencode" # Explicit hook selection
 make install-opencode-plugin                      # OpenCode plugin only (no rebuild/restart)
 make remove-opencode-plugin                       # Remove OpenCode plugin only
+make install ARGS="--claude"                       # Claude Code hooks are opt-in (never auto-detected): edits ~/.claude/settings.json
+make install-claude-hooks ARGS="--dry-run"         # Preview the settings.json diff; drop ARGS to apply
+make remove-claude-hooks                          # Remove only our Claude hooks (uninstall does this too)
 
 # Uninstall app, CLI, LaunchAgent, and hooks
 make uninstall
@@ -44,6 +48,7 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
   - `IPCProtocol.swift` — POSIX `AF_UNIX` client (`IPCClient`) over `~/Library/Caches/AgentStatus/ipc.sock` (override via `AGENT_STATUS_SOCKET`)
   - `AgyHookProcessor.swift` — Antigravity (`agy`) lifecycle hook classifier + transcript/markdown summarizer
   - `CodexHookProcessor.swift` — Modern OpenAI Codex CLI (`~/.codex/hooks.json`) hook classifier
+  - `ClaudeHookProcessor.swift` — Claude Code (`~/.claude/settings.json`) hook classifier; `conversationId` is the raw `session_id` so the passive watcher yields; ignores `sdk-cli` (`claude -p`) runs
   - `SessionFileParser.swift` — Passive JSONL parser for Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`)
 - `Sources/AgentStatusApp/` — Native macOS accessory app (`LSUIElement = true`, no Dock icon):
   - `main.swift` / `AppDelegate.swift` — App entry (`MainActor.assumeIsolated`), menu bar `NSStatusItem` & live 4-dot icon, LaunchAgent toggle (`~/Library/LaunchAgents/com.justadamoa.agent-status.plist`)
@@ -56,11 +61,11 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
   - `AppFocuser.swift` — Click-to-focus via `__CFBundleIdentifier` / `TERM_PROGRAM` fallback, plus exact iTerm2 tab/split-pane AppleScript focus (`ITERM_SESSION_ID`) and `tmux` pane selection (`TMUX_PANE`)
   - `SoundPlayer.swift` — Built-in macOS `/System/Library/Sounds/*.aiff` playback (`Glass`, `Basso`, `Ping`, `Submarine`) with configurable volume and style
   - `NotificationManager.swift` — `UNUserNotificationCenter` banners with per-status right-side `UNNotificationAttachment` badge PNGs, prompt subtitle + reply snippet, and click-to-focus fallback via `userInfo`
-- `Sources/agent-status-cli/main.swift` — Fast native CLI (`set`, `working start|stop`, `clear`, `status`, `ping`, `hook agy`, `hook codex`)
-- `hooks/` — Hook configs & safe JSON installers (`agy-hooks.json`, `install-agy-hooks.py`, `codex-hooks.json`, `install-codex-hooks.py`, `pi/agent-status.ts`, `opencode/agent-status.ts`)
+- `Sources/agent-status-cli/main.swift` — Fast native CLI (`set`, `working start|stop`, `clear`, `status`, `ping`, `hook agy`, `hook codex`, `hook claude`)
+- `hooks/` — Hook configs & safe JSON installers (`agy-hooks.json`, `install-agy-hooks.py`, `codex-hooks.json`, `install-codex-hooks.py`, `install-claude-hooks.py`, `pi/agent-status.ts`, `opencode/agent-status.ts`)
 - `scripts/` — `build-app.sh`, `test.sh`, `install.sh`, `uninstall.sh`, `install-opencode-plugin.sh`, `generate-icon.swift`
-- `Tests/` — `run-tests.swift` (core unit tests), `run-app-tests.swift` (`StatusStore`, `SocketServer`, `SoundPlayer`, and live `IPCClient` round-trip tests; both run via `./scripts/test.sh`), `run-opencode-tests.ts` (OpenCode V2 plugin & installer tests via `make test-opencode`), and `AgentStatusCoreTests/CoreTests.swift` (Swift Testing mirror)
-- `.github/workflows/ci.yml` — macOS CI (`swift format lint --strict`, `shellcheck scripts/*.sh`, `./scripts/test.sh --coverage`, `node --test Tests/run-opencode-tests.ts`, `./scripts/build-app.sh`)
+- `Tests/` — `run-tests.swift` (core unit tests), `run-app-tests.swift` (`StatusStore`, `SocketServer`, `SoundPlayer`, and live `IPCClient` round-trip tests; both run via `./scripts/test.sh`), `run-opencode-tests.ts` (OpenCode V2 plugin & installer tests via `make test-opencode`), `test_claude_hooks.py` (Claude hook installer tests via `make test-claude`), and `AgentStatusCoreTests/CoreTests.swift` (Swift Testing mirror)
+- `.github/workflows/ci.yml` — macOS CI (`swift format lint --strict`, `shellcheck scripts/*.sh`, `./scripts/test.sh --coverage`, `node --test Tests/run-opencode-tests.ts`, `python3 Tests/test_claude_hooks.py`, `./scripts/build-app.sh`)
 - `.swift-format`, `Makefile`, `mise.toml` — Formatting config and task runners
 - `assets/` — `AppIcon.png` (2000×2000 RGBA source icon) and README preview screenshots
 - `docs/TODO.md` — Local/gitignored roadmap & planned integrations (plus `docs/IDEAS.md` for brainstorming)
@@ -71,6 +76,8 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
 - **Fail-open hooks**: `agent-status hook <provider>` must always print `{}` to stdout and exit `0` even if `AgentStatus.app` isn't running (short 1s socket timeout) so it never blocks or breaks an agent loop.
 - **Working sessions**: Keyed by `conversationId` / `--id`. Any `set` event for a `conversationId` removes it from `workingSessions`; `working_start` clears stale finished lights for that `conversationId` and refreshes `updatedAt` (used by configurable `Auto-Expire`).
 - **Debounced approvals**: `IPCRequest.delaySeconds` schedules a cancellable timer in `StatusStore`. Used for guessed `agy` approvals (`10.0s` for `BypassSandbox: true` `run_command` to avoid false positives on Always-Allowed network commands, `2.0s` for outside-workspace edits) so Always-Allowed calls cancel silently on `PostToolUse`. Explicit prompts (`ask_question`, `RequestFeedback`, Codex `PermissionRequest`) fire immediately (`delaySeconds == nil`).
+
+- **Claude Code hooks**: installed into the user's own `settings.json`, so the installer (`hooks/install-claude-hooks.py`) is deliberately strict: opt-in only, pure merge that touches only groups whose command contains `agent-status` + `hook claude`, refuses invalid JSON/wrong types without writing, one-time `.bak`, atomic write that preserves mode/symlink and aborts if the file changed mid-run, `--dry-run` diff. The hook command is `[ -x CLI ] && CLI hook claude || true` so a missing CLI never breaks Claude Code. `AskUserQuestion` fires both `PreToolUse` and `PermissionRequest`, so only `PermissionRequest` is hooked (mapped to Question). `Interrupt` (Esc) fires with no `Stop`, so it clears the session. The `permission_prompt` Notification is intentionally ignored (known gap: sandbox network prompts show no 🟡).
 
 ## macOS & Toolchain Gotchas (Do Not Regress)
 

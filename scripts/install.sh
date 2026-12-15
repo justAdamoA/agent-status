@@ -6,6 +6,7 @@ INSTALL_AGY="auto"
 INSTALL_CODEX="auto"
 INSTALL_PI="auto"
 INSTALL_OPENCODE="auto"
+INSTALL_CLAUDE="no" # opt-in only: edits ~/.claude/settings.json, so it is never auto-detected
 LAUNCH_APP="yes"
 SKIP_BUILD="no"
 EXPLICIT_HOOK_FLAG="no"
@@ -16,13 +17,15 @@ Usage: ./scripts/install.sh [options]
 
 Builds and installs AgentStatus.app (~/Applications) and the agent-status CLI (~/.local/bin).
 By default, auto-detects installed agent harnesses (~/.gemini, ~/.codex, ~/.pi, ~/.config/opencode) and wires up their hooks.
+Claude Code is never auto-detected; pass --claude to add its hooks to ~/.claude/settings.json.
 
 Options:
   --agy          Install Antigravity (agy) global hooks (~/.gemini/config/hooks.json)
   --codex        Install OpenAI Codex CLI hooks (~/.codex/hooks.json)
   --pi           Install Pi coding agent extension (~/.pi/agent/extensions/agent-status.ts)
   --opencode     Install OpenCode V2 plugin (~/.config/opencode/plugins/agent-status/index.ts)
-  --all-hooks    Install hooks/extensions for all supported agents (agy, codex, pi, opencode)
+  --claude       Install Claude Code hooks (${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json; opt-in, backup made once)
+  --all-hooks    Install hooks/extensions for all supported agents (agy, codex, pi, opencode, claude)
   --no-hooks     Install the app and CLI only (skip all agent hook setup)
   --no-launch    Install without launching AgentStatus.app
   --no-build     Skip rebuilding if dist/ already exists
@@ -37,6 +40,7 @@ set_explicit_hook_mode() {
         INSTALL_CODEX="no"
         INSTALL_PI="no"
         INSTALL_OPENCODE="no"
+        INSTALL_CLAUDE="no"
     fi
 }
 
@@ -46,8 +50,9 @@ while [[ $# -gt 0 ]]; do
         --codex)     set_explicit_hook_mode; INSTALL_CODEX="yes"; shift ;;
         --pi)        set_explicit_hook_mode; INSTALL_PI="yes"; shift ;;
         --opencode)  set_explicit_hook_mode; INSTALL_OPENCODE="yes"; shift ;;
-        --all-hooks) EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="yes"; INSTALL_CODEX="yes"; INSTALL_PI="yes"; INSTALL_OPENCODE="yes"; shift ;;
-        --no-hooks)  EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="no"; INSTALL_CODEX="no"; INSTALL_PI="no"; INSTALL_OPENCODE="no"; shift ;;
+        --claude)    set_explicit_hook_mode; INSTALL_CLAUDE="yes"; shift ;;
+        --all-hooks) EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="yes"; INSTALL_CODEX="yes"; INSTALL_PI="yes"; INSTALL_OPENCODE="yes"; INSTALL_CLAUDE="yes"; shift ;;
+        --no-hooks)  EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="no"; INSTALL_CODEX="no"; INSTALL_PI="no"; INSTALL_OPENCODE="no"; INSTALL_CLAUDE="no"; shift ;;
         --no-launch) LAUNCH_APP="no"; shift ;;
         --no-build)  SKIP_BUILD="yes"; shift ;;
         -h|--help)   usage; exit 0 ;;
@@ -111,12 +116,18 @@ if [[ "$INSTALL_OPENCODE" == "yes" || ( "$INSTALL_OPENCODE" == "auto" && -d "$OP
     INSTALLED_HOOKS+=("opencode ($OPENCODE_DIR/plugins/agent-status/index.ts)")
 fi
 
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+if [[ "$INSTALL_CLAUDE" == "yes" ]]; then
+    python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status"
+    INSTALLED_HOOKS+=("claude ($CLAUDE_DIR/settings.json)")
+fi
+
 echo ""
 echo "Installed AgentStatus:"
 echo "  App:   $HOME/Applications/AgentStatus.app"
 echo "  CLI:   $HOME/.local/bin/agent-status"
 if [[ ${#INSTALLED_HOOKS[@]} -eq 0 ]]; then
-    echo "  Hooks: none (pass --agy, --codex, --pi, --opencode, or --all-hooks to install)"
+    echo "  Hooks: none (pass --agy, --codex, --pi, --opencode, --claude, or --all-hooks to install)"
 else
     for h in "${INSTALLED_HOOKS[@]}"; do
         echo "  Hook:  $h"

@@ -11,7 +11,7 @@ func printUsage() {
           agent-status clear [done|failed|question|approval|all] [--conversation-id ID]
           agent-status status [--json]
           agent-status ping
-          agent-status hook <agy|codex>  Read hook JSON from stdin and update lights
+          agent-status hook <agy|codex|claude>  Read hook JSON from stdin and update lights
         """
     print(text)
 }
@@ -183,6 +183,8 @@ func run() -> Int32 {
             request = AgyHookProcessor.process(payloadData: stdinData)
         case "codex":
             request = CodexHookProcessor.process(payloadData: stdinData)
+        case "claude":
+            request = ClaudeHookProcessor.process(payloadData: stdinData)
         default:
             fputs("Unsupported hook provider: \(provider)\n", stderr)
             print("{}")

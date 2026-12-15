@@ -1,5 +1,6 @@
 .PHONY: help test coverage build install install-no-hooks install-all-hooks uninstall uninstall-purge format lint ci clean
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
+.PHONY: test-claude install-claude-hooks remove-claude-hooks
 
 help:
 	@echo "Available targets:"
@@ -7,6 +8,9 @@ help:
 	@echo "  make test-opencode     Test OpenCode plugin and installer (Node.js 22.18+)"
 	@echo "  make install-opencode-plugin Install only OpenCode plugin (requires existing CLI)"
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
+	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
+	@echo "  make install-claude-hooks    Add AgentStatus hooks to ~/.claude/settings.json (ARGS=--dry-run to preview)"
+	@echo "  make remove-claude-hooks     Remove only AgentStatus hooks from ~/.claude/settings.json"
 	@echo "  make coverage          Run tests with llvm-cov coverage report"
 	@echo "  make build             Build AgentStatus.app and CLI into ./dist"
 	@echo "  make install           Build and install app, CLI, and auto-detected hooks"
@@ -30,6 +34,15 @@ install-opencode-plugin:
 
 remove-opencode-plugin:
 	bash ./scripts/install-opencode-plugin.sh --remove
+
+test-claude:
+	python3 Tests/test_claude_hooks.py
+
+install-claude-hooks:
+	python3 hooks/install-claude-hooks.py $(ARGS)
+
+remove-claude-hooks:
+	python3 hooks/install-claude-hooks.py --remove $(ARGS)
 
 coverage:
 	./scripts/test.sh --coverage

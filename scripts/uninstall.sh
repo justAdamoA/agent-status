@@ -8,7 +8,7 @@ usage() {
     cat <<'EOF'
 Usage: ./scripts/uninstall.sh [options]
 
-Stops AgentStatus and removes the installed app, CLI, LaunchAgent, and agent hooks/extensions (agy, codex, pi, opencode).
+Stops AgentStatus and removes the installed app, CLI, LaunchAgent, and agent hooks/extensions (agy, codex, pi, opencode, claude).
 
 Options:
   --purge-prefs  Also delete saved preferences (position, format, size, audio settings)
@@ -40,6 +40,11 @@ fi
 
 if [[ -f "$ROOT_DIR/hooks/install-codex-hooks.py" ]]; then
     python3 "$ROOT_DIR/hooks/install-codex-hooks.py" --remove
+fi
+
+if [[ -f "$ROOT_DIR/hooks/install-claude-hooks.py" ]]; then
+    # Never abort the rest of the uninstall because settings.json could not be edited (e.g. invalid JSON).
+    python3 "$ROOT_DIR/hooks/install-claude-hooks.py" --remove || echo "Warning: could not remove Claude Code hooks; remove the agent-status entries from settings.json by hand." >&2
 fi
 
 PI_EXT="$HOME/.pi/agent/extensions/agent-status.ts"

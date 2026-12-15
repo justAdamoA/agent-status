@@ -802,5 +802,199 @@ do {
     }
 }
 
+// 23. ClaudeHookProcessor — event mapping (payload shapes captured from Claude Code 2.1.347)
+do {
+    let sid = "d9c8ed55-f98d-4326-8bd3-cd7dd02e1ce8"
+    let claudeEnv = sampleEnv.merging([
+        "CLAUDE_PROJECT_DIR": "/Users/me/projects/my-app", "CLAUDE_CODE_ENTRYPOINT": "cli",
+    ]) { _, new in new }
+    func claude(_ fields: [String: Any], env: [String: String] = claudeEnv) -> IPCRequest? {
+        var payload: [String: Any] = ["session_id": sid, "cwd": "/Users/me/projects/my-app/sub"]
+        payload.merge(fields) { _, new in new }
+        return ClaudeHookProcessor.process(payloadData: encodeJSON(payload), env: env)
+    }
+
+    // UserPromptSubmit / PostToolUse -> working_start with the raw session id, stable project, focus
+    for event in ["UserPromptSubmit", "PostToolUse"] {
+        let req = claude(["hook_event_name": event, "prompt": "do it"])
+        assertEqual(req?.action, .workingStart, "claude \(event) action")
+        assertEqual(req?.agent, "claude", "claude \(event) agent")
+        assertEqual(req?.project, "my-app", "claude \(event) project from CLAUDE_PROJECT_DIR over cwd")
+        assertEqual(req?.conversationId, sid, "claude \(event) conversationId is the raw session_id")
+        assertEqual(req?.focus?.bundleId, "com.googlecode.iterm2", "claude \(event) focus bundleId")
+        assertEqual(req?.focus?.itermSessionId, "w0t2p0:024413B9-A194-4507-A9DF-5B882B24159D", "claude \(event) focus")
+        assertEqual(req?.focus?.cwd, "/Users/me/projects/my-app/sub", "claude \(event) focus cwd")
+    }
+
+    // Project falls back to cwd, then "claude"
+    assertEqual(
+        claude(["hook_event_name": "UserPromptSubmit"], env: sampleEnv)?.project, "sub",
+        "claude project falls back to cwd")
+    assertEqual(
+        ClaudeHookProcessor.process(
+            payloadData: encodeJSON(["hook_event_name": "UserPromptSubmit", "session_id": sid]), env: [:])?.project,
+        "claude", "claude project default")
+
+    // Non-interactive runs (claude -p reports sdk-cli) never touch the lights; interactive "cli" and unset do
+    let sdkEnv = claudeEnv.merging(["CLAUDE_CODE_ENTRYPOINT": "sdk-cli"]) { _, new in new }
+    assertNil(claude(["hook_event_name": "UserPromptSubmit"], env: sdkEnv), "claude sdk-cli ignored")
+    assertNil(
+        claude(["hook_event_name": "Stop", "last_assistant_message": "ok"], env: sdkEnv), "claude sdk-cli stop ignored")
+    assertEqual(
+        claude(["hook_event_name": "UserPromptSubmit"], env: sampleEnv)?.action, .workingStart, "claude no entrypoint")
+
+    // PostToolUseFailure resumes working, but a user-interrupted tool does nothing (Interrupt clears the session)
+    assertEqual(
+        claude(["hook_event_name": "PostToolUseFailure", "is_interrupt": false])?.action, .workingStart,
+        "claude tool failure keeps working")
+    assertNil(
+        claude(["hook_event_name": "PostToolUseFailure", "is_interrupt": true]), "claude interrupted tool ignored")
+
+    // PermissionRequest -> immediate approval with a useful detail
+    let perm = claude([
+        "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": ["command": "rm -rf node_modules"],
+        "permission_suggestions": [["type": "setMode", "mode": "acceptEdits", "destination": "session"]],
+    ])
+    assertEqual(perm?.action, .set, "claude permission action")
+    assertEqual(perm?.status, .approval, "claude permission status")
+    assertEqual(perm?.detail, "rm -rf node_modules", "claude permission detail")
+    assertNil(perm?.delaySeconds, "claude permission is immediate")
+    let write = claude([
+        "hook_event_name": "PermissionRequest", "tool_name": "Write",
+        "tool_input": ["file_path": "/tmp/scratch/a.txt", "content": "two"],
+    ])
+    assertEqual(write?.status, .approval, "claude Write permission status")
+    assertEqual(write?.detail, "Write: a.txt", "claude Write permission detail")
+    assertEqual(
+        claude(["hook_event_name": "PermissionRequest", "tool_name": "WebFetch"])?.detail, "Approve WebFetch",
+        "claude permission tool-only detail")
+    assertEqual(
+        claude(["hook_event_name": "PermissionRequest"])?.detail, "Permission requested",
+        "claude permission default detail")
+    assertEqual(
+        claude([
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "tool_input": ["command": String(repeating: "x", count: 200)],
+        ])?
+        .detail?.count, 80, "claude permission command truncated")
+
+    // AskUserQuestion fires PermissionRequest too (and PreToolUse): it is a Question, never an Approval
+    let askInput: [String: Any] = [
+        "questions": [
+            [
+                "question": "Do you prefer red or blue?", "header": "Color", "multiSelect": false,
+                "options": [
+                    ["label": "Red", "description": "Choose red"], ["label": "Blue", "description": "Choose blue"],
+                ],
+            ]
+        ]
+    ]
+    let ask = claude(["hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion", "tool_input": askInput])
+    assertEqual(ask?.action, .set, "claude AskUserQuestion action")
+    assertEqual(ask?.status, .question, "claude AskUserQuestion is a question, not an approval")
+    assertEqual(ask?.detail, "Do you prefer red or blue?", "claude AskUserQuestion detail")
+    assertNil(ask?.delaySeconds, "claude AskUserQuestion is immediate")
+    assertEqual(
+        claude(["hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion"])?.detail,
+        "Waiting for your answer", "claude AskUserQuestion default detail")
+    assertNil(
+        claude(["hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": askInput]),
+        "claude PreToolUse never sets a light (PermissionRequest covers AskUserQuestion)")
+    assertNil(claude(["hook_event_name": "PreToolUse", "tool_name": "Bash"]), "claude PreToolUse ignored")
+
+    // Notification: only input-needed types raise Question; permission_prompt/idle_prompt are ignored (D2)
+    let elicit = claude([
+        "hook_event_name": "Notification", "notification_type": "elicitation_dialog", "message": "Server needs input",
+    ])
+    assertEqual(elicit?.status, .question, "claude elicitation status")
+    assertEqual(elicit?.detail, "Server needs input", "claude elicitation detail")
+    assertEqual(
+        claude(["hook_event_name": "Notification", "notification_type": "agent_needs_input"])?.detail,
+        "Waiting for your answer", "claude agent_needs_input default detail")
+    for ignored in ["permission_prompt", "idle_prompt", "auth_success", "plugin_notification"] {
+        assertNil(
+            claude(["hook_event_name": "Notification", "notification_type": ignored, "message": "x"]),
+            "claude notification \(ignored) ignored")
+    }
+    assertNil(claude(["hook_event_name": "Notification"]), "claude notification without type ignored")
+
+    // Stop -> done / question, using last_assistant_message from the payload
+    let done = claude([
+        "hook_event_name": "Stop", "stop_hook_active": false,
+        "last_assistant_message": "I've completed the refactoring.\nAll green.",
+    ])
+    assertEqual(done?.action, .set, "claude stop action")
+    assertEqual(done?.status, .done, "claude stop done")
+    assertEqual(done?.detail, "I've completed the refactoring.", "claude stop done detail")
+    let question = claude(["hook_event_name": "Stop", "last_assistant_message": "Done.\nShould I commit?"])
+    assertEqual(question?.status, .question, "claude stop question")
+    assertEqual(question?.detail, "Done.", "claude stop question detail is the first line")
+    assertEqual(
+        claude(["hook_event_name": "Stop", "stop_hook_active": true, "last_assistant_message": "ok"])?.status, .done,
+        "claude stop ignores stop_hook_active")
+    let bare = claude(["hook_event_name": "Stop"])
+    assertEqual(bare?.status, .done, "claude stop without message is done")
+    assertEqual(bare?.detail, "Turn finished", "claude stop fallback detail")
+    assertEqual(
+        claude(["hook_event_name": "Stop", "last_assistant_message": "   "])?.detail, "Turn finished",
+        "claude stop blank message fallback")
+
+    // StopFailure -> failed with error type and details
+    let authFail = claude([
+        "hook_event_name": "StopFailure", "error": "authentication_failed",
+        "last_assistant_message": "Not logged in · Please run /login",
+    ])
+    assertEqual(authFail?.status, .failed, "claude stopfailure status")
+    assertEqual(
+        authFail?.detail, "authentication failed: Not logged in · Please run /login", "claude stopfailure detail")
+    assertEqual(
+        claude([
+            "hook_event_name": "StopFailure", "error": "rate_limit", "error_details": "429 Too Many Requests",
+            "last_assistant_message": "API Error: Rate limit reached",
+        ])?.detail, "rate limit: 429 Too Many Requests", "claude stopfailure prefers error_details")
+    assertEqual(
+        claude(["hook_event_name": "StopFailure", "error": "server_error"])?.detail, "server error",
+        "claude stopfailure error only")
+    assertEqual(
+        claude(["hook_event_name": "StopFailure", "last_assistant_message": "API Error: boom"])?.detail,
+        "API Error: boom", "claude stopfailure message only")
+    assertEqual(claude(["hook_event_name": "StopFailure"])?.detail, "API error", "claude stopfailure default detail")
+    assertEqual(
+        claude(["hook_event_name": "StopFailure", "error_details": String(repeating: "x", count: 300)])?.detail?.count,
+        120, "claude stopfailure detail truncated")
+
+    // Interrupt (Esc) / SessionEnd (/exit) -> clear this session only: no status, so every light it owns goes
+    for (event, extra) in [
+        ("Interrupt", ["source": "user", "reason": "stop", "via": "terminal"]),
+        ("SessionEnd", ["reason": "prompt_input_exit"]),
+    ] {
+        var fields: [String: Any] = ["hook_event_name": event]
+        fields.merge(extra) { _, new in new }
+        let req = claude(fields)
+        assertEqual(req?.action, .clear, "claude \(event) clears")
+        assertEqual(req?.conversationId, sid, "claude \(event) scoped to the session")
+        assertNil(req?.status, "claude \(event) clears every light of the session")
+    }
+
+    // Events we do not map, bad payloads, and payloads without a session id never produce a request
+    assertNil(
+        claude(["hook_event_name": "SubagentStop", "last_assistant_message": "x"]), "claude SubagentStop ignored")
+    assertNil(claude(["hook_event_name": "SessionStart", "source": "startup"]), "claude SessionStart ignored")
+    assertNil(claude(["hook_event_name": "SomethingNew"]), "claude unknown event ignored")
+    assertNil(claude(["hook_event_name": ""]), "claude missing event ignored")
+    assertNil(claude(["hook_event_name": "Stop", "session_id": ""]), "claude empty session id ignored")
+    assertNil(claude(["hook_event_name": "Stop", "session_id": "  "]), "claude blank session id ignored")
+    assertNil(
+        ClaudeHookProcessor.process(payloadData: encodeJSON(["hook_event_name": "Stop"]), env: claudeEnv),
+        "claude missing session id ignored")
+    assertNil(ClaudeHookProcessor.process(payloadData: Data("not json".utf8), env: claudeEnv), "claude invalid JSON")
+    assertNil(ClaudeHookProcessor.process(payloadData: Data(), env: claudeEnv), "claude empty stdin")
+
+    // Events from inside a subagent carry agent_id but belong to the parent session
+    let sub = claude(["hook_event_name": "PermissionRequest", "agent_id": "def456", "tool_name": "Bash"])
+    assertEqual(sub?.conversationId, sid, "claude subagent event keeps the parent session")
+    assertEqual(sub?.status, .approval, "claude subagent permission still needs the user")
+}
+
 print("Tests complete: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

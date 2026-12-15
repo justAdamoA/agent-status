@@ -6,6 +6,10 @@ run = "./scripts/test.sh"
 description = "Test OpenCode plugin and installer (Node.js 22.18+)"
 run = "node --test Tests/run-opencode-tests.ts"
 
+[tasks."test:claude"]
+description = "Test the Claude Code hook installer (Python 3, temp dirs only)"
+run = "python3 Tests/test_claude_hooks.py"
+
 [tasks.coverage]
 description = "Run tests with llvm-cov coverage report"
 run = "./scripts/test.sh --coverage"
@@ -33,6 +37,14 @@ run = "./scripts/install-opencode-plugin.sh"
 [tasks."remove:opencode"]
 description = "Remove only the OpenCode plugin"
 run = "./scripts/install-opencode-plugin.sh --remove"
+
+[tasks."install:claude"]
+description = "Add AgentStatus hooks to ~/.claude/settings.json (pass --dry-run to preview)"
+run = "python3 hooks/install-claude-hooks.py"
+
+[tasks."remove:claude"]
+description = "Remove only the AgentStatus hooks from ~/.claude/settings.json"
+run = "python3 hooks/install-claude-hooks.py --remove"
 
 [tasks.uninstall]
 description = "Remove app, CLI, LaunchAgent, and hooks"
