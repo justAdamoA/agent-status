@@ -1,6 +1,6 @@
 .PHONY: help test coverage build install install-no-hooks install-all-hooks uninstall uninstall-purge format lint ci clean
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
-.PHONY: test-claude install-claude-hooks remove-claude-hooks
+.PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
 
 help:
 	@echo "Available targets:"
@@ -8,6 +8,7 @@ help:
 	@echo "  make test-opencode     Test OpenCode plugin and installer (Node.js 22.18+)"
 	@echo "  make install-opencode-plugin Install only OpenCode plugin (requires existing CLI)"
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
+	@echo "  make test-agy          Test the Antigravity hook installer (Python 3, temp dirs only)"
 	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
 	@echo "  make install-claude-hooks    Add AgentStatus hooks to ~/.claude/settings.json (ARGS=--dry-run to preview)"
 	@echo "  make remove-claude-hooks     Remove only AgentStatus hooks from ~/.claude/settings.json"
@@ -34,6 +35,9 @@ install-opencode-plugin:
 
 remove-opencode-plugin:
 	bash ./scripts/install-opencode-plugin.sh --remove
+
+test-agy:
+	python3 Tests/test_agy_hooks.py
 
 test-claude:
 	python3 Tests/test_claude_hooks.py

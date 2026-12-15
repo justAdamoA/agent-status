@@ -36,6 +36,9 @@ jobs:
       - name: Run OpenCode plugin tests
         run: node --test Tests/run-opencode-tests.ts
 
+      - name: Run Antigravity hook installer tests
+        run: python3 Tests/test_agy_hooks.py
+
       - name: Run Claude Code hook installer tests
         run: python3 Tests/test_claude_hooks.py
 
