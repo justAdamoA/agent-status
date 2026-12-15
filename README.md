@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/justadamoa/agent-status/releases"><img src="https://img.shields.io/badge/Version-0.1.0-0969da" alt="Version 0.1.0" /></a>
+  <a href="https://github.com/justadamoa/agent-status/releases/latest"><img src="https://img.shields.io/github/v/release/justadamoa/agent-status?label=Version&color=0969da" alt="Latest Release" /></a>
   <a href="https://github.com/justadamoa/agent-status/actions/workflows/ci.yml"><img src="https://github.com/justadamoa/agent-status/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" /></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Swift-Zero%20Deps-F05138?logo=swift&logoColor=white" alt="Pure Swift" /></a>

@@ -66,7 +66,14 @@ chmod +x "$MACOS_DIR/AgentStatus" "$DIST_DIR/agent-status"
 echo "Generating AppIcon.icns..."
 swift -module-cache-path "$CACHE_DIR" "$ROOT_DIR/scripts/generate-icon.swift" "$ROOT_DIR/assets/AppIcon.png" "$RESOURCES_DIR/AppIcon.icns"
 
-cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
+APP_VERSION="${AGENT_STATUS_VERSION:-}"
+if [ -z "$APP_VERSION" ]; then
+    RAW_TAG="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || true)"
+    APP_VERSION="${RAW_TAG#v}"
+fi
+APP_VERSION="${APP_VERSION:-0.1.0}"
+
+cat > "$CONTENTS_DIR/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -86,7 +93,7 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>$APP_VERSION</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
