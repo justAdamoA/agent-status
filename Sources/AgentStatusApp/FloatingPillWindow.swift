@@ -4,6 +4,89 @@ import SwiftUI
 final class NonActivatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    var onDragBegan: (() -> Void)?
+    var onDragEnded: (() -> Void)?
+
+    private static let dragThreshold: CGFloat = 4.0
+
+    private var isTrackingLeftMouse = false
+    private var isDraggingWindow = false
+    private var dragStartMouse: NSPoint = .zero
+    private var dragStartOrigin: NSPoint = .zero
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            if !event.modifierFlags.contains(.control) {
+                isTrackingLeftMouse = true
+                isDraggingWindow = false
+                dragStartMouse = NSEvent.mouseLocation
+                dragStartOrigin = frame.origin
+            }
+            super.sendEvent(event)
+
+        case .leftMouseDragged:
+            guard isTrackingLeftMouse else {
+                super.sendEvent(event)
+                return
+            }
+            let currentMouse = NSEvent.mouseLocation
+            let dx = currentMouse.x - dragStartMouse.x
+            let dy = currentMouse.y - dragStartMouse.y
+
+            if !isDraggingWindow, hypot(dx, dy) >= Self.dragThreshold {
+                isDraggingWindow = true
+                cancelPendingPress(from: event)
+                onDragBegan?()
+            }
+
+            if isDraggingWindow {
+                setFrameOrigin(NSPoint(x: dragStartOrigin.x + dx, y: dragStartOrigin.y + dy))
+            } else {
+                super.sendEvent(event)
+            }
+
+        case .leftMouseUp:
+            guard isTrackingLeftMouse else {
+                super.sendEvent(event)
+                return
+            }
+            let wasDragging = isDraggingWindow
+            isTrackingLeftMouse = false
+            isDraggingWindow = false
+
+            if wasDragging {
+                onDragEnded?()
+            } else {
+                super.sendEvent(event)
+            }
+
+        default:
+            super.sendEvent(event)
+        }
+    }
+
+    /// Synthesizes an off-bounds mouse-up so any SwiftUI Button that received
+    /// `leftMouseDown` cancels its press cleanly without firing its click action.
+    private func cancelPendingPress(from event: NSEvent) {
+        guard
+            let cancelEvent = NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: NSPoint(x: -10_000, y: -10_000),
+                modifierFlags: event.modifierFlags,
+                timestamp: event.timestamp,
+                windowNumber: windowNumber,
+                context: nil,
+                eventNumber: event.eventNumber,
+                clickCount: 1,
+                pressure: 0
+            )
+        else {
+            return
+        }
+        super.sendEvent(cancelEvent)
+    }
 }
 
 @MainActor
@@ -37,7 +120,7 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.acceptsMouseMovedEvents = true
         panel.contentView = hostingView
@@ -47,8 +130,16 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
         self.hostingView = hostingView
         super.init()
         panel.delegate = self
+        panel.onDragEnded = { [weak self] in
+            self?.clampCurrentPositionToScreen()
+        }
 
         restoreOrDefaultPosition()
+    }
+
+    var onDragBegan: (() -> Void)? {
+        get { panel.onDragBegan }
+        set { panel.onDragBegan = newValue }
     }
 
     func resizeToFitContent() {
@@ -125,6 +216,21 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
         let x = visible.maxX - size.width - 24
         let y = visible.midY - size.height / 2.0
         panel.setFrameOrigin(clamp(origin: NSPoint(x: x, y: y), size: size, within: visible))
+    }
+
+    private func clampCurrentPositionToScreen() {
+        let frame = panel.frame
+        let center = NSPoint(x: frame.midX, y: frame.midY)
+        guard
+            let screen =
+                NSScreen.screens.first(where: { $0.frame.contains(center) })
+                ?? NSScreen.screens.first(where: { $0.frame.intersects(frame) })
+                ?? NSScreen.main
+        else { return }
+        let clamped = clamp(origin: frame.origin, size: frame.size, within: screen.visibleFrame)
+        if clamped != frame.origin {
+            panel.setFrameOrigin(clamped)
+        }
     }
 
     private func clamp(origin: NSPoint, size: NSSize, within visible: NSRect) -> NSPoint {

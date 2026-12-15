@@ -189,6 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
 
         pillController = FloatingPillWindowController(rootView: pillView)
+        pillController.onDragBegan = { [weak self] in
+            self?.hoverController.hideImmediately()
+        }
         pillController.show()
 
         setupMenuBar()
