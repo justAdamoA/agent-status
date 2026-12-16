@@ -6,6 +6,7 @@ import Foundation
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = StatusStore()
+    private lazy var codexCoordinator = CodexStatusCoordinator(store: store)
     private let soundPlayer = SoundPlayer()
     private var notificationManager: NotificationManager!
     private var pillController: FloatingPillWindowController!
@@ -235,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.wakeObserver = nil
         }
         sessionWatcher?.stop()
+        codexCoordinator.stop()
         socketServer?.stop()
     }
 
@@ -277,9 +279,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func startSocketServer() {
         let storeRef = self.store
+        let codexRef = self.codexCoordinator
         let server = SocketServer { request in
             await MainActor.run {
-                storeRef.handle(request)
+                if request.agent == "codex", request.codexEvent != nil {
+                    return codexRef.handle(request)
+                }
+                return storeRef.handle(request)
             }
         }
         do {

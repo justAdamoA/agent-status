@@ -1,11 +1,45 @@
 {
+  "description": "AgentStatus Codex lifecycle status hooks; review with /hooks.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/agent-status hook codex",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
             "timeout": 5
           }
         ]
@@ -13,11 +47,10 @@
     ],
     "PermissionRequest": [
       {
-        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/agent-status hook codex",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
             "timeout": 5
           }
         ]
@@ -25,11 +58,10 @@
     ],
     "PostToolUse": [
       {
-        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/agent-status hook codex",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
             "timeout": 5
           }
         ]
@@ -40,7 +72,62 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/agent-status hook codex",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PreModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.local/bin/agent-status\" ] && \"$HOME/.local/bin/agent-status\" hook codex || printf '{}\\n' # agent-status hook codex",
             "timeout": 5
           }
         ]

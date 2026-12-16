@@ -337,80 +337,146 @@ do {
     assertEqual(target.tmuxPane, "%4", "tmux pane")
 }
 
-// 12. Codex UserPromptSubmit & PostToolUse -> workingStart
-do {
-    let promptData = encodeJSON([
-        "hook_event_name": "UserPromptSubmit",
-        "session_id": "codex-1",
-        "cwd": "/Users/me/projects/backend",
-    ])
-    let req = CodexHookProcessor.process(payloadData: promptData, env: sampleEnv)
-    assertEqual(req?.action, .workingStart, "codex UserPromptSubmit starts working")
-    assertEqual(req?.agent, "codex", "codex agent")
-    assertEqual(req?.project, "backend", "codex project")
-    assertEqual(req?.conversationId, "codex-1", "codex session_id")
-
-    let postTool = encodeJSON([
-        "hook_event_name": "PostToolUse",
-        "session_id": "codex-1",
-        "cwd": "/Users/me/projects/backend",
-    ])
-    let postReq = CodexHookProcessor.process(payloadData: postTool, env: sampleEnv)
-    assertEqual(postReq?.action, .workingStart, "codex PostToolUse resumes working")
+// 12–14. Codex real event envelopes and root lifecycle
+func codexEvent(
+    _ name: String, turn: String = "turn-a", tool: String? = nil, call: String? = nil,
+    input: [String: Any] = [:], prompt: String? = nil, time: Double = 10, extra: [String: Any] = [:]
+) -> CodexEvent {
+    var json: [String: Any] = ["hook_event_name": name, "session_id": "codex-1", "turn_id": turn, "tool_input": input]
+    if let tool { json["tool_name"] = tool }
+    if let call { json["tool_use_id"] = call }
+    if let prompt { json["prompt"] = prompt }
+    for (key, value) in extra { json[key] = value }
+    return CodexEvent(json: json, timestamp: time)
 }
 
-// 13. Codex PermissionRequest -> immediate approval
 do {
-    let permData = encodeJSON([
-        "hook_event_name": "PermissionRequest",
-        "session_id": "codex-2",
-        "cwd": "/Users/me/projects/backend",
-        "tool_name": "Bash",
-        "tool_input": ["command": "npm publish"],
-    ])
-    let req = CodexHookProcessor.process(payloadData: permData, env: sampleEnv)
-    assertEqual(req?.action, .set, "codex permission action")
-    assertEqual(req?.status, .approval, "codex permission status")
-    assertEqual(req?.detail, "npm publish", "codex permission detail")
-    assertNil(req?.delaySeconds, "codex permission is immediate")
-}
-
-// 14. Codex Stop (done, question, failed, aborted)
-do {
-    let doneData = encodeJSON([
-        "hook_event_name": "Stop",
-        "session_id": "codex-3",
-        "cwd": "/Users/me/projects/web",
-        "last_assistant_message": "Refactored the login flow.",
-    ])
-    assertEqual(CodexHookProcessor.process(payloadData: doneData, env: sampleEnv)?.status, .done, "codex stop done")
-
-    let questionData = encodeJSON([
-        "hook_event_name": "Stop",
-        "session_id": "codex-3",
-        "cwd": "/Users/me/projects/web",
-        "last_assistant_message": "Should I run the migrations too?",
-    ])
+    let fixtureURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/codex-capture.json")
+    let fixture = try! JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as! [String: Any]
+    let events = fixture["hook_events"] as! [[String: Any]]
+    let requests = events.compactMap {
+        CodexHookProcessor.process(payloadData: encodeJSON($0["payload"] as! [String: Any]), env: sampleEnv)
+    }
+    assertEqual(requests.count, 120, "all captured Codex events decode")
     assertEqual(
-        CodexHookProcessor.process(payloadData: questionData, env: sampleEnv)?.status, .question, "codex stop question")
-
-    let errorData = encodeJSON([
-        "hook_event_name": "Stop",
-        "session_id": "codex-3",
-        "stop_reason": "error",
-        "error": "Rate limit exceeded",
-    ])
-    let errReq = CodexHookProcessor.process(payloadData: errorData, env: sampleEnv)
-    assertEqual(errReq?.status, .failed, "codex stop failed")
-    assertEqual(errReq?.detail, "Rate limit exceeded", "codex stop error detail")
-
-    let abortData = encodeJSON([
-        "hook_event_name": "Stop",
-        "session_id": "codex-3",
-        "stop_reason": "aborted",
-    ])
+        requests.filter { $0.codexEvent?.name == "Stop" && $0.action == .ping }.count, 11,
+        "Stop is context, not an independent completion")
     assertEqual(
-        CodexHookProcessor.process(payloadData: abortData, env: sampleEnv)?.action, .clear, "codex stop aborted clears")
+        requests.filter { $0.codexEvent?.name == "Interrupt" && $0.action == .clear }.count, 3,
+        "all captured interrupts clear")
+    assertEqual(requests.filter { $0.status == .approval }.count, 2, "two real permission requests")
+    assertEqual(requests.filter { $0.status == .question }.count, 1, "actual async question tool raises question")
+    assertEqual(requests.first?.focus?.bundleId, "com.googlecode.iterm2", "Codex retains focus environment")
+
+    let scenarios = fixture["scenario_index"] as! [[String: Any]]
+    let rollouts = fixture["rollouts"] as! [[String: Any]]
+    let replayCases: [(String, LightStatus?, LightStatus?)] = [
+        ("normal_no_tools", nil, .done),
+        ("permission_allow_once", .approval, .done),
+        ("permission_denied", .approval, nil),
+        ("structured_question_async_answer_typed", .question, .done),
+        ("final_text_question", nil, .question),
+        ("interactive_invalid_model_failure", nil, .failed),
+        ("recoverable_tool_exit", nil, .done),
+    ]
+    for (name, expectedPause, expectedResult) in replayCases {
+        let scenario = scenarios.first { $0["name"] as? String == name }!
+        let sessionId = scenario["session_id"] as! String
+        let turnId = scenario["turn_id"] as! String
+        let captured = events.filter {
+            let payload = $0["payload"] as! [String: Any]
+            return payload["session_id"] as? String == sessionId && payload["turn_id"] as? String == turnId
+        }
+        var replay = CodexSessionState()
+        var lights: [LightStatus] = []
+        // Preserve captured append order; rollout outcome delivery follows the hook sequence.
+        for (index, record) in captured.enumerated() {
+            let event = CodexEvent(json: record["payload"] as! [String: Any], timestamp: Double(index + 1))
+            if case .light(let status, _) = replay.apply(event) { lights.append(status) }
+        }
+        assertEqual(
+            lights, expectedPause.map { [$0] } ?? [], "capture replay \(name): only real waits before root outcome")
+        if expectedResult == .done || expectedResult == .failed {
+            assertEqual(replay.display, .working, "capture replay \(name): no premature finish")
+        }
+        let rollout = rollouts.first { ($0["metadata"] as! [String: Any])["id"] as? String == sessionId }!
+        let outcomes = (rollout["records"] as! [[String: Any]]).compactMap(CodexRolloutReader.outcome)
+            .filter { $0.turnId == turnId }
+        assertEqual(outcomes.count, 1, "capture replay \(name): one captured root outcome")
+        for outcome in outcomes { _ = replay.apply(outcome) }
+        if let expectedResult {
+            if case .light(let status, _) = replay.display {
+                assertEqual(status, expectedResult, "capture replay \(name): final light")
+            } else {
+                assertEqual(false, true, "capture replay \(name): expected final light")
+            }
+        } else {
+            assertEqual(replay.display, .clear, "capture replay deny stays cleared")
+        }
+        assertNil(replay.apply(outcomes[0]), "capture replay \(name): duplicate outcome stays silent")
+    }
+
+    let question = CodexHookProcessor.process(
+        payloadData: encodeJSON([
+            "hook_event_name": "PreToolUse", "session_id": "cx", "turn_id": "t",
+            "tool_name": "request_user_input_async",
+            "tool_use_id": "q", "tool_input": ["questions": [["title": "Pick one?", "options": ["Alpha", "Beta"]]]],
+        ]), env: sampleEnv)
+    assertEqual(question?.detail, "Pick one?", "Codex uses captured question title field")
+    let stop = CodexHookProcessor.process(
+        payloadData: encodeJSON([
+            "hook_event_name": "Stop", "session_id": "cx", "turn_id": "t",
+            "last_assistant_message": "Ready.\nShould I continue?",
+            "workspace_roots": ["/tmp/work"],
+        ]), env: sampleEnv)
+    assertEqual(stop?.codexEvent?.replyIsQuestion, true, "Stop preserves final-question classification")
+    assertNil(stop?.status, "Stop does not emit Done prematurely")
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    let roundTrip = try! decoder.decode(IPCRequest.self, from: encoder.encode(question!))
+    assertEqual(roundTrip.codexEvent?.questions.first?.options, ["Alpha", "Beta"], "Codex IPC metadata round-trip")
+    let legacy = try! decoder.decode(IPCRequest.self, from: Data("{\"action\":\"ping\"}".utf8))
+    assertNil(legacy.codexEvent, "legacy IPC remains compatible")
+
+    for invalid in ["", " "] {
+        assertNil(
+            CodexHookProcessor.process(
+                payloadData: encodeJSON([
+                    "hook_event_name": "Stop", "session_id": invalid, "turn_id": "t",
+                ])), "blank Codex session is ignored")
+    }
+    assertNil(CodexHookProcessor.process(payloadData: Data("not json".utf8)), "Codex malformed JSON")
+    assertNil(
+        CodexHookProcessor.process(payloadData: encodeJSON(["hook_event_name": "Stop", "session_id": "cx"])),
+        "Codex missing turn is ignored")
+    assertNil(
+        CodexHookProcessor.process(
+            payloadData: encodeJSON([
+                "hook_event_name": "PreToolUse", "session_id": "cx", "turn_id": "t", "review_only": true,
+            ])), "recorded review does not start execution")
+    assertNil(
+        CodexHookProcessor.process(
+            payloadData: encodeJSON([
+                "hook_event_name": "PostToolUse", "session_id": "cx", "turn_id": "child", "agent_id": "child",
+            ])), "child tool completion cannot control parent")
+    assertNil(
+        CodexHookProcessor.process(
+            payloadData: encodeJSON([
+                "hook_event_name": "SubagentStop", "session_id": "cx", "turn_id": "child",
+            ])), "child stop is not parent completion")
+
+    var state = CodexSessionState()
+    assertEqual(state.apply(codexEvent("UserPromptSubmit")), .working, "Codex prompt begins working")
+    assertNil(state.apply(codexEvent("Stop", extra: ["last_assistant_message": "Done."])), "Stop awaits root record")
+    assertEqual(
+        state.apply(CodexTurnOutcome(turnId: "turn-a", reply: "Done.")), .light(.done, "Done."), "root completion done")
+    assertNil(state.apply(CodexTurnOutcome(turnId: "turn-a", reply: "Done.")), "duplicate outcome is silent")
+    assertNil(state.apply(codexEvent("PostToolUse")), "late tool cannot resurrect working")
+    assertEqual(state.apply(codexEvent("UserPromptSubmit", turn: "turn-b", time: 20)), .working, "new root starts work")
+    assertNil(
+        state.apply(CodexTurnOutcome(turnId: "turn-a", error: "old failure")), "old outcome cannot overwrite new turn")
+    assertNil(state.apply(codexEvent("UserPromptSubmit", turn: "turn-a", time: 5)), "old prompt cannot roll state back")
 }
 
 // 15. WorkingSession startedAt decoding and duration formatting
@@ -519,106 +585,134 @@ do {
     )
 }
 
-// 17. SessionFileParser — Codex CLI rollout JSONL
+// 17. Codex rollout regressions: large header, real boundaries, failure, and partial records
 do {
     let now = Date(timeIntervalSince1970: 1_700_000_600)
-    let tmp = URL(fileURLWithPath: "/tmp/rollout-\(UUID().uuidString).jsonl")
+    let tmp = URL(fileURLWithPath: "/tmp/codex-rollout-\(UUID().uuidString).jsonl")
     defer { try? FileManager.default.removeItem(at: tmp) }
-
-    let meta = """
-        {"type":"session_meta","payload":{"id":"codex-passive-1","cwd":"/Users/me/projects/backend"}}
-        """
-
-    // Working on user_message
-    try!
-        (meta + "\n" + """
-            {"type":"event_msg","payload":{"type":"user_message","message":"Run tests"}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
+    let metadata: [String: Any] = [
+        "type": "session_meta",
+        "payload": [
+            "id": "codex-passive-1", "cwd": "/tmp/backend", "source": "cli",
+            "base_instructions": String(repeating: "x", count: 22_457),
+        ],
+    ]
+    let started: [String: Any] = ["type": "event_msg", "payload": ["type": "task_started", "turn_id": "t1"]]
+    let commentary: [String: Any] = [
+        "type": "response_item",
+        "payload": [
+            "type": "message", "role": "assistant",
+            "phase": "commentary", "content": [["type": "output_text", "text": "I am checking the code."]],
+        ],
+    ]
+    func write(_ records: [[String: Any]], partial: Data = Data()) {
+        var data = Data()
+        for record in records {
+            data.append(encodeJSON(record))
+            data.append(0x0A)
+        }
+        data.append(partial)
+        try! data.write(to: tmp, options: .atomic)
+    }
+    write([metadata, started, commentary])
+    assertEqual(CodexRolloutReader.metadata(at: tmp)?.sessionId, "codex-passive-1", "large metadata retains raw ID")
+    assertEqual(CodexRolloutReader.metadata(at: tmp)?.cwd, "/tmp/backend", "large metadata retains cwd")
     assertEqual(
         SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
         .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
-        "codex passive working"
-    )
-
-    // Done on task_complete
-    try!
-        (meta + "\n" + """
-            {"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"Build succeeded."}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
+        "real commentary cannot produce Done")
+    var final = commentary
+    final["payload"] = [
+        "type": "message", "role": "assistant", "phase": "final_answer",
+        "content": [["type": "output_text", "text": "Build succeeded."]],
+    ]
+    write([metadata, started, final])
+    assertEqual(
+        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
+        "final-answer message still awaits task_complete")
+    let complete: [String: Any] = [
+        "type": "event_msg",
+        "payload": [
+            "type": "task_complete", "turn_id": "t1",
+            "last_agent_message": "Build succeeded.", "error": NSNull(),
+        ],
+    ]
+    write([metadata, started, final, complete])
     assertEqual(
         SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
         .finished(
-            status: .done, agent: "codex", project: "backend", sessionId: "codex-passive-1", detail: "Build succeeded.",
-            updatedAt: now),
-        "codex passive done"
-    )
-
-    // Question on assistant message ending in ?
-    try!
-        (meta + "\n" + """
-            {"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Want me to push the tag?"}]}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
+            status: .done, agent: "codex", project: "backend", sessionId: "codex-passive-1",
+            detail: "Build succeeded.", updatedAt: now), "verified completion is Done")
+    let question: [String: Any] = [
+        "type": "event_msg",
+        "payload": [
+            "type": "task_complete", "turn_id": "t1",
+            "last_agent_message": "Should I deploy this?",
+        ],
+    ]
+    write([metadata, started, question])
     assertEqual(
         SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
         .finished(
             status: .question, agent: "codex", project: "backend", sessionId: "codex-passive-1",
-            detail: "Want me to push the tag?", updatedAt: now),
-        "codex passive question"
-    )
-
-    // Cleared on turn_aborted
-    try!
-        (meta + "\n" + """
-            {"type":"event_msg","payload":{"type":"turn_aborted"}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
+            detail: "Should I deploy this?", updatedAt: now), "verified final question")
+    let failure: [String: Any] = [
+        "type": "event_msg",
+        "payload": [
+            "type": "task_complete", "turn_id": "t1",
+            "error": [
+                "message": "{\"error\":{\"code\":\"invalid_model\",\"message\":\"Bad model\"}}",
+                "codex_error_info": "other",
+            ],
+        ],
+    ]
+    write([metadata, started, failure])
     assertEqual(
         SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
-        .cleared(sessionId: "codex-passive-1"),
-        "codex passive cleared on abort"
-    )
-
-    // Codex error event -> failed, turn_context cwd, function_call -> working, agent_reasoning -> working
-    let turnCtx = """
-        {"type":"turn_context","payload":{"cwd":"/Users/me/projects/codex-ctx"}}
-        """
-    try!
-        (turnCtx + "\n" + """
-            {"type":"event_msg","payload":{"type":"error","message":"Sandbox failure"}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
-    let codexErr = SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now)
-    assertEqual(
-        codexErr?.sessionId, tmp.deletingPathExtension().lastPathComponent, "codex fallback sessionId from filename")
-    assertEqual(
-        codexErr,
         .finished(
-            status: .failed, agent: "codex", project: "codex-ctx",
-            sessionId: tmp.deletingPathExtension().lastPathComponent, detail: "Sandbox failure", updatedAt: now),
-        "codex passive error event"
-    )
-
-    try!
-        (meta + "\n" + """
-            {"type":"event_msg","payload":{"type":"agent_reasoning","text":"Thinking..."}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
+            status: .failed, agent: "codex", project: "backend", sessionId: "codex-passive-1",
+            detail: "Bad model", updatedAt: now), "task_complete.error is Failed, never Done")
+    let abort: [String: Any] = [
+        "type": "event_msg", "payload": ["type": "turn_aborted", "turn_id": "t1", "reason": "interrupted"],
+    ]
+    let late: [String: Any] = [
+        "type": "event_msg",
+        "payload": [
+            "type": "item_completed", "turn_id": "t1",
+            "item": ["type": "CommandExecution", "status": "completed", "exit_code": 0],
+        ],
+    ]
+    write([metadata, started, abort, late])
+    assertEqual(
+        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now), .cleared(sessionId: "codex-passive-1"),
+        "late background item cannot revive aborted turn")
+    let next: [String: Any] = ["type": "event_msg", "payload": ["type": "task_started", "turn_id": "t2"]]
+    write([metadata, complete, next], partial: Data("{\"type\":\"response_item\"".utf8))
+    assertNil(CodexRolloutReader.latestOutcome(at: tmp, turnId: "t1"), "new root boundary blocks older outcome")
     assertEqual(
         SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
         .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
-        "codex passive agent_reasoning working"
-    )
-
-    try!
-        (meta + "\n" + """
-            {"type":"response_item","payload":{"type":"function_call","name":"shell"}}
-            """).write(to: tmp, atomically: true, encoding: .utf8)
+        "partial write preserves new working boundary")
+    write([metadata, complete], partial: Data([0xF0, 0x9F]))
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
-        .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
-        "codex passive function_call working"
-    )
-
-    // Empty file -> nil
-    try! "".write(to: tmp, atomically: true, encoding: .utf8)
-    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now), "codex empty file returns nil")
+        CodexRolloutReader.latestOutcome(at: tmp, turnId: "t1")?.reply, "Build succeeded.",
+        "partial UTF8 tail does not discard complete outcome")
+    write([metadata, complete])
+    assertEqual(
+        CodexRolloutReader.tailRecords(at: tmp, limit: encodeJSON(complete).count + 1).count, 1,
+        "tail beginning exactly at a record boundary retains the record")
+    assertNil(CodexRolloutReader.metadata(at: tmp, limit: 4096), "insufficient metadata does not invent an ID")
+    write([started, complete])
+    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp), "missing metadata has no filename fallback")
+    var execMetadata = metadata
+    execMetadata["payload"] = ["id": "exec-1", "cwd": "/tmp/backend", "source": "exec"]
+    write([execMetadata, complete])
+    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp), "exec excluded from passive status")
+    write([metadata], partial: encodeJSON(complete))
+    assertNil(CodexRolloutReader.latestOutcome(at: tmp, turnId: "t1"), "non-newline record is not committed")
+    try! Data().write(to: tmp)
+    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp), "empty Codex rollout ignored")
 }
 
 // 18. SessionFileParser — Claude edge cases (meta, streaming, empty end_turn, long detail, sessionId)
@@ -725,67 +819,217 @@ do {
     assertEqual(decoded.active?["done"]?.first, event, "StatusEvent round-trip equality")
 }
 
-// 20. CodexHookProcessor edge cases (invalid JSON, transcript fallback, permission fallbacks, max_turns)
+// 20. Codex pauses, retries, interruption, and bounded metadata
 do {
-    assertNil(CodexHookProcessor.process(payloadData: Data("not json".utf8), env: sampleEnv), "codex invalid JSON")
+    let qInput: [String: Any] = ["questions": [["title": "Pick one?", "options": ["Alpha", "Beta"]]]]
+    var state = CodexSessionState()
+    _ = state.apply(codexEvent("UserPromptSubmit", time: 1))
+    assertEqual(
+        state.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput)),
+        .light(.question, "Pick one?"), "async question pauses")
     assertNil(
-        CodexHookProcessor.process(payloadData: encodeJSON(["hook_event_name": "UnknownEvent"]), env: sampleEnv),
-        "codex unknown event")
+        state.apply(
+            codexEvent(
+                "PostToolUse", tool: "request_user_input_async", call: "q", input: qInput,
+                extra: ["tool_response": "{\"accepted\":true}"])), "accepted result is not an answer")
+    assertNil(
+        state.apply(codexEvent("PostToolUse", tool: "clocksleep", call: "other")), "unrelated result keeps Question")
+    assertNil(
+        state.apply(codexEvent("UserPromptSubmit", prompt: "How do I choose?", time: 11)),
+        "clarification keeps Question")
+    assertEqual(
+        state.apply(codexEvent("UserPromptSubmit", prompt: "Alpha", time: 12)), .working, "typed option resumes")
+    assertEqual(
+        state.apply(CodexTurnOutcome(turnId: "turn-a", reply: "CAPTURE_QUESTION_OK")),
+        .light(.done, "CAPTURE_QUESTION_OK"), "typed-answer root completion Done")
+
+    var ambiguousAnswer = CodexSessionState()
+    _ = ambiguousAnswer.apply(codexEvent("UserPromptSubmit"))
+    for call in ["q1", "q2"] {
+        _ = ambiguousAnswer.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: call, input: qInput))
+    }
+    assertNil(
+        ambiguousAnswer.apply(codexEvent("UserPromptSubmit", prompt: "Alpha")), "ambiguous answer resolves no questions"
+    )
+    assertEqual(ambiguousAnswer.display, .light(.question, "Pick one?"), "ambiguous answer keeps Question")
+    assertNil(
+        ambiguousAnswer.apply(CodexTurnOutcome(turnId: "turn-a", reply: "Finished.")),
+        "ambiguous answer cannot permit Done")
+
+    var separateAnswers = CodexSessionState()
+    _ = separateAnswers.apply(codexEvent("UserPromptSubmit"))
+    _ = separateAnswers.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q1", input: qInput))
+    let otherQuestion: [String: Any] = ["questions": [["title": "Choose another?", "options": ["Gamma", "Delta"]]]]
+    _ = separateAnswers.apply(
+        codexEvent("PreToolUse", tool: "request_user_input_async", call: "q2", input: otherQuestion))
+    assertNil(
+        separateAnswers.apply(codexEvent("UserPromptSubmit", prompt: "Gamma")),
+        "unique answer leaves other question pending")
+    assertEqual(
+        separateAnswers.apply(codexEvent("UserPromptSubmit", prompt: "Alpha")), .working,
+        "both unique answers resume work")
+
+    var groupedAnswer = CodexSessionState()
+    _ = groupedAnswer.apply(codexEvent("UserPromptSubmit"))
+    _ = groupedAnswer.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q1", input: qInput))
+    let grouped: [String: Any] = [
+        "questions": (qInput["questions"] as! [[String: Any]]) + (otherQuestion["questions"] as! [[String: Any]])
+    ]
+    _ = groupedAnswer.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q2", input: grouped))
+    assertNil(
+        groupedAnswer.apply(codexEvent("UserPromptSubmit", prompt: "Alpha")),
+        "multi-question group also makes answer ambiguous")
+    assertEqual(groupedAnswer.display, .light(.question, "Pick one?"), "ambiguous group preserves first question")
+
+    var longTurn = CodexSessionState()
+    _ = longTurn.apply(codexEvent("UserPromptSubmit"))
+    for i in 0..<520 {
+        let call = "completed-\(i)"
+        _ = longTurn.apply(codexEvent("PreToolUse", tool: "Bash", call: call))
+        _ = longTurn.apply(codexEvent("PostToolUse", tool: "Bash", call: call))
+    }
+    assertEqual(
+        longTurn.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput)),
+        .light(.question, "Pick one?"), "question works after more than 512 completed calls")
+    assertNil(
+        longTurn.apply(codexEvent("PostToolUse", tool: "request_user_input_async", call: "q", input: qInput)),
+        "long-turn question acceptance remains pending")
+    assertEqual(
+        longTurn.apply(codexEvent("UserPromptSubmit", prompt: "Alpha")), .working, "long-turn typed answer resumes")
+    assertEqual(
+        longTurn.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput)), .working,
+        "duplicate completed call cannot reopen answered question")
+
+    var fullTools = CodexSessionState()
+    _ = fullTools.apply(codexEvent("UserPromptSubmit"))
+    for i in 0..<512 { _ = fullTools.apply(codexEvent("PreToolUse", tool: "Bash", call: "pending-\(i)")) }
+    assertEqual(
+        fullTools.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput)),
+        .light(.question, "Pick one?"), "question registration independent of tool capacity")
+
+    var paused = CodexSessionState()
+    _ = paused.apply(codexEvent("UserPromptSubmit"))
+    _ = paused.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput))
+    assertNil(
+        paused.apply(CodexTurnOutcome(turnId: "turn-a", reply: "Waiting.")),
+        "unanswered question remains, no false Done")
+    assertEqual(paused.display, .light(.question, "Pick one?"), "terminal pending question preserved")
+    assertEqual(
+        paused.apply(codexEvent("UserPromptSubmit", turn: "next", time: 20)), .working,
+        "new turn clears pending question")
+
+    var approval = CodexSessionState()
+    _ = approval.apply(codexEvent("UserPromptSubmit"))
+    _ = approval.apply(codexEvent("PreToolUse", tool: "Bash", call: "a", input: ["command": "command-a"]))
+    assertEqual(
+        approval.apply(
+            codexEvent("PermissionRequest", tool: "Bash", input: ["command": "command-a", "description": "approve"]),
+            detail: "Approve A"),
+        .light(.approval, "Approve A"), "real approval pauses")
+    assertNil(
+        approval.apply(
+            codexEvent("PermissionRequest", tool: "Bash", input: ["command": "command-a"]), detail: "Approve A"),
+        "duplicate approval does not alert again")
+    assertNil(
+        approval.apply(codexEvent("PreToolUse", tool: "Bash", call: "b", input: ["command": "command-b"])),
+        "parallel tool cannot clear approval")
+    assertNil(
+        approval.apply(codexEvent("PostToolUse", tool: "Bash", call: "b", input: ["command": "command-b"])),
+        "other completion cannot clear approval")
+    assertEqual(
+        approval.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "command-a"])),
+        .working, "matching approval result resumes")
+
+    var identical = CodexSessionState()
+    _ = identical.apply(codexEvent("UserPromptSubmit"))
+    for call in ["a", "b"] {
+        _ = identical.apply(codexEvent("PreToolUse", tool: "Bash", call: call, input: ["command": "same"]))
+    }
+    _ = identical.apply(codexEvent("PermissionRequest", tool: "Bash", input: ["command": "same"]), detail: "Approve")
+    assertNil(
+        identical.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "same"])),
+        "ambiguous parallel permission held")
+    assertEqual(
+        identical.apply(codexEvent("PostToolUse", tool: "Bash", call: "b", input: ["command": "same"])), .working,
+        "both ambiguous calls completed")
+
+    var both = CodexSessionState()
+    _ = both.apply(codexEvent("UserPromptSubmit"))
+    _ = both.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput))
+    _ = both.apply(codexEvent("PreToolUse", tool: "Bash", call: "a", input: ["command": "a"]))
+    assertEqual(
+        both.apply(codexEvent("PermissionRequest", tool: "Bash", input: ["command": "a"]), detail: "Approve"),
+        .light(.approval, "Approve"), "approval takes precedence over question")
+    assertEqual(
+        both.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "a"])),
+        .light(.question, "Pick one?"), "resolving approval reveals remaining Question")
+    assertEqual(both.apply(codexEvent("Interrupt")), .clear, "deny/interrupt clears all pauses")
+    assertNil(both.apply(codexEvent("PostToolUse", tool: "Bash", call: "a")), "late result after Interrupt ignored")
+    assertNil(both.apply(CodexTurnOutcome(turnId: "turn-a", reply: "late")), "late completion after Interrupt ignored")
+
+    var retry = CodexSessionState()
+    _ = retry.apply(codexEvent("UserPromptSubmit"))
+    assertEqual(
+        retry.apply(
+            codexEvent("PostModelRequest", extra: ["kind": "sampling", "status": "failed", "error": "retryable"])),
+        .working, "failed attempt is not terminal Failed")
+    _ = retry.apply(codexEvent("PostModelRequest", extra: ["kind": "sampling", "status": "completed"]))
+    assertEqual(
+        retry.apply(CodexTurnOutcome(turnId: "turn-a", reply: "Recovered.")), .light(.done, "Recovered."),
+        "retry recovery Done")
+    var failed = CodexSessionState()
+    _ = failed.apply(codexEvent("UserPromptSubmit"))
+    assertEqual(
+        failed.apply(CodexTurnOutcome(turnId: "turn-a", error: "Bad model")), .light(.failed, "Bad model"),
+        "verified terminal error Failed")
+    assertEqual(failed.apply(codexEvent("SessionEnd", time: 20)), .clear, "normal exit clears terminal light")
+    assertNil(
+        failed.apply(codexEvent("UserPromptSubmit", turn: "late", time: 15)), "closed session ignores late prompt")
+
+    var compact = CodexSessionState()
+    assertNil(compact.apply(codexEvent("PreCompact", turn: "compact")), "idle compaction does not start Working")
+    assertNil(
+        compact.apply(codexEvent("PreModelRequest", turn: "compact", extra: ["kind": "foreground_compaction"])),
+        "compaction model ignored")
+    assertNil(compact.turnId, "compaction does not adopt root turn")
+    _ = compact.apply(codexEvent("UserPromptSubmit"))
+    assertNil(
+        compact.apply(
+            codexEvent(
+                "PostModelRequest", turn: "compact", extra: ["kind": "foreground_compaction", "status": "completed"])),
+        "working compaction does not finish user task")
+    assertEqual(compact.turnId, "turn-a", "compaction preserves user turn")
+    assertNil(compact.apply(codexEvent("PostToolUse", extra: ["agent_id": "child"])), "child event ignored")
+    var resumed = CodexSessionState()
+    _ = resumed.apply(codexEvent("SessionStart", time: 30))
+    assertNil(
+        resumed.apply(codexEvent("PreToolUse", turn: "stale", time: 20)), "reopened session ignores pre-start activity")
+    _ = resumed.apply(codexEvent("PreToolUse", time: 40))
+    assertNil(resumed.apply(codexEvent("SessionEnd", time: 35)), "older session end cannot clear newer activity")
+    assertEqual(resumed.display, .working, "newer activity stays Working")
     assertNil(
         CodexHookProcessor.process(
-            payloadData: encodeJSON(["hook_event_name": "Stop", "stop_reason": "aborted"]), env: sampleEnv),
-        "codex aborted without sessionId")
+            payloadData: encodeJSON([
+                "hook_event_name": "PostModelRequest", "session_id": "parent", "thread_id": "child", "turn_id": "t",
+                "kind": "sampling", "status": "completed",
+            ])), "foreign thread model event cannot start parent Working")
 
-    let maxTurns = CodexHookProcessor.process(
-        payloadData: encodeJSON([
-            "hook_event_name": "Stop",
-            "session_id": "cx-mt",
-            "stop_reason": "max_turns",
-        ]), env: sampleEnv)
-    assertEqual(maxTurns?.status, .failed, "codex max_turns failed")
-    assertEqual(maxTurns?.detail, "max turns", "codex max_turns detail")
-    assertEqual(maxTurns?.project, "codex", "codex default project name")
-
-    let permPath = CodexHookProcessor.process(
-        payloadData: encodeJSON([
-            "hook_event_name": "PermissionRequest",
-            "session_id": "cx-p1",
-            "tool_name": "Edit",
-            "tool_input": ["file_path": "/tmp/foo/bar.swift"],
-        ]), env: sampleEnv)
-    assertEqual(permPath?.detail, "Edit: bar.swift", "codex permission file_path detail")
-
-    let permToolOnly = CodexHookProcessor.process(
-        payloadData: encodeJSON([
-            "hook_event_name": "PermissionRequest",
-            "session_id": "cx-p2",
-            "tool_name": "WebFetch",
-        ]), env: sampleEnv)
-    assertEqual(permToolOnly?.detail, "Approve WebFetch", "codex permission toolName detail")
-
-    let permDefault = CodexHookProcessor.process(
-        payloadData: encodeJSON([
-            "hook_event_name": "PermissionRequest",
-            "session_id": "cx-p3",
-        ]), env: sampleEnv)
-    assertEqual(permDefault?.detail, "Permission requested", "codex permission default detail")
-
-    // Transcript fallback (array content blocks + nested message)
-    let tmp = URL(fileURLWithPath: "/tmp/codex-transcript-\(UUID().uuidString).jsonl")
-    defer { try? FileManager.default.removeItem(at: tmp) }
-    let transcript = """
-        {"role":"user","content":"Check tests"}
-        {"message":{"role":"assistant","content":[{"text":"All green. Want me to commit?"}]}}
-        """
-    try! transcript.write(to: tmp, atomically: true, encoding: .utf8)
-    let fromTranscript = CodexHookProcessor.process(
-        payloadData: encodeJSON([
-            "hook_event_name": "Stop",
-            "session_id": "cx-t1",
-            "transcript_path": tmp.path,
-        ]), env: sampleEnv)
-    assertEqual(fromTranscript?.status, .question, "codex transcript fallback detects question")
-    assertEqual(fromTranscript?.detail, "All green. Want me to commit?", "codex transcript fallback detail")
+    let plain = codexEvent("PreToolUse", tool: "Bash", input: ["command": "x"])
+    let described = codexEvent("PermissionRequest", tool: "Bash", input: ["command": "x", "description": "reason"])
+    assertEqual(plain.toolKey, described.toolKey, "permission description does not break correlation")
+    assertEqual(
+        plain.toolKey == codexEvent("PreToolUse", tool: "Bash", input: ["command": "y"]).toolKey, false,
+        "different commands have distinct fingerprints")
+    let huge = String(repeating: "😀", count: 1000)
+    let bounded = codexEvent(
+        "PreToolUse", tool: "request_user_input_async",
+        input: [
+            "questions":
+                (0..<20).map { _ in ["title": huge, "options": Array(repeating: huge, count: 20)] }
+        ], prompt: huge)
+    assertEqual(bounded.questions.count, 4, "question metadata bounded")
+    assertEqual(bounded.questions[0].options.count, 8, "option metadata bounded")
+    assertEqual(try! JSONEncoder().encode(bounded).count < 65_536, true, "Codex envelope stays within socket limit")
 }
 
 // 21. AgyHookProcessor edge cases (invalid JSON, edit_file outside workspace, markdown/question helpers)

@@ -42,5 +42,8 @@ jobs:
       - name: Run Claude Code hook installer tests
         run: python3 Tests/test_claude_hooks.py
 
+      - name: Run Codex hook installer tests
+        run: python3 Tests/test_codex_hooks.py
+
       - name: Build AgentStatus.app and CLI
         run: ./scripts/build-app.sh

@@ -14,6 +14,18 @@ run = "python3 Tests/test_agy_hooks.py"
 description = "Test the Claude Code hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_claude_hooks.py"
 
+[tasks."test:codex"]
+description = "Test Codex hook installer (Python 3, temp dirs only)"
+run = "python3 Tests/test_codex_hooks.py"
+
+[tasks."install:codex"]
+description = "Manage only Codex hooks (pass --dry-run to preview)"
+run = "python3 hooks/install-codex-hooks.py"
+
+[tasks."remove:codex"]
+description = "Remove only AgentStatus Codex handlers"
+run = "python3 hooks/install-codex-hooks.py --remove"
+
 [tasks.coverage]
 description = "Run tests with llvm-cov coverage report"
 run = "./scripts/test.sh --coverage"

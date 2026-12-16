@@ -1,6 +1,7 @@
 .PHONY: help test coverage build install install-no-hooks install-all-hooks uninstall uninstall-purge format lint ci clean
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
 .PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
+.PHONY: test-codex install-codex-hooks remove-codex-hooks
 
 help:
 	@echo "Available targets:"
@@ -10,6 +11,9 @@ help:
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
 	@echo "  make test-agy          Test the Antigravity hook installer (Python 3, temp dirs only)"
 	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
+	@echo "  make test-codex        Test the Codex hook installer (Python 3, temp dirs only)"
+	@echo "  make install-codex-hooks    Manage only Codex hooks (ARGS=--dry-run to preview)"
+	@echo "  make remove-codex-hooks     Remove only AgentStatus Codex handlers"
 	@echo "  make install-claude-hooks    Add AgentStatus hooks to ~/.claude/settings.json (ARGS=--dry-run to preview)"
 	@echo "  make remove-claude-hooks     Remove only AgentStatus hooks from ~/.claude/settings.json"
 	@echo "  make coverage          Run tests with llvm-cov coverage report"
@@ -41,6 +45,15 @@ test-agy:
 
 test-claude:
 	python3 Tests/test_claude_hooks.py
+
+test-codex:
+	python3 Tests/test_codex_hooks.py
+
+install-codex-hooks:
+	python3 hooks/install-codex-hooks.py $(ARGS)
+
+remove-codex-hooks:
+	python3 hooks/install-codex-hooks.py --remove $(ARGS)
 
 install-claude-hooks:
 	python3 hooks/install-claude-hooks.py $(ARGS)

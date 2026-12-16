@@ -61,10 +61,23 @@ swiftc \
     -framework Combine \
     -o "$BUILD_DIR/run-app-tests" \
     "$ROOT_DIR/Sources/AgentStatusApp/StatusStore.swift" \
+    "$ROOT_DIR/Sources/AgentStatusApp/CodexStatusCoordinator.swift" \
+    "$ROOT_DIR/Sources/AgentStatusApp/CodexTranscriptWatcher.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/SocketServer.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/SoundPlayer.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/PillView.swift" \
     "$ROOT_DIR/Tests/run-app-tests.swift"
+
+swiftc \
+    -module-cache-path "$CACHE_DIR" \
+    -target "$TARGET" \
+    -swift-version 5 \
+    ${COV_FLAGS[@]+"${COV_FLAGS[@]}"} \
+    -I "$BUILD_DIR" \
+    -L "$BUILD_DIR" \
+    -lAgentStatusCore \
+    -o "$BUILD_DIR/agent-status-test" \
+    "$ROOT_DIR/Sources/agent-status-cli/main.swift"
 
 if [[ "$COVERAGE" -eq 1 ]]; then
     LLVM_PROFILE_FILE="$BUILD_DIR/core.profraw" "$BUILD_DIR/run-tests"

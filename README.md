@@ -195,6 +195,8 @@ When an agent triggers a light, `agent-status` captures the terminal/IDE identit
 - **iTerm2 & tmux**: Clicking a light, hover row, or notification banner jumps straight to the **exact window, tab, and split pane**.
 - **All other terminals & IDEs** (Terminal.app, Ghostty, Warp, WezTerm, Kitty, Alacritty, VS Code, Cursor, Zed): Brings the **app** to the front via AppKit.
 
+Codex has a launch requirement for reliable exact-tab focus; see [OpenAI Codex CLI](#openai-codex-cli).
+
 ### Enabling exact tab/pane focus in iTerm2
 
 To select a specific tab or split pane inside iTerm2, `AgentStatus.app` sends an Apple Event (`osascript`) to iTerm2. macOS blocks Apple Events between apps until you explicitly allow them:
@@ -208,7 +210,7 @@ To select a specific tab or split pane inside iTerm2, `AgentStatus.app` sends an
 
 ### Why OpenCode V2 doesn’t support click-to-focus yet
 
-Antigravity (`agy`), Codex, and Pi run hooks directly inside your terminal process, so they automatically inherit the environment variables identifying your terminal app and iTerm2 tab.
+Antigravity (`agy`), Pi, and Codex running without a shared background server inherit the terminal environment. Codex TUI’s shared daemon can retain the terminal identity from its startup tab, so that identity does not reliably identify each client; use `codex --no-daemon` for a server owned by the current terminal.
 
 OpenCode V2 works differently: its plugins run inside a **shared background server**, not inside the terminal tab where you’re chatting. That background server may have been started in a different terminal tab—or with no terminal at all—so its environment doesn’t reliably match the session’s real client. Rather than jumping you to the wrong window, the OpenCode plugin intentionally strips inherited terminal metadata. Lights, hover details, sounds, and notification banners all work normally; client-side focus (or an optional fallback terminal setting) is planned on the roadmap.
 
@@ -292,14 +294,32 @@ Click-to-focus works the same as Antigravity: hooks run inside your terminal, so
 
 ### OpenAI Codex CLI
 
-Wired into modern `~/.codex/hooks.json` (see [hooks/codex-hooks.json](hooks/codex-hooks.json)) via `agent-status hook codex` *(run `/hooks` inside Codex once to trust newly added hooks)*:
+Local interactive Codex CLI and terminal Codex TUI integration, developed against 0.177.4/0.178.0. The terminal TUI uses app-server rollout tags `source: vscode` and `originator: codex-tui`; this observed pair is accepted alongside ordinary CLI sessions. Hooks in `${CODEX_HOME:-~/.codex}/hooks.json` call `agent-status hook codex`; run `/hooks` inside Codex to review/trust new or changed definitions.
+
+**If exact iTerm2 tab focus matters, start Codex with `codex --no-daemon`.** With plain `codex`, the status lights work, but exact-tab focus is not reliable: the shared daemon can supply a stale ID or another tab's ID. Correct-tab focus passed live tests with `--no-daemon`; shared-daemon focus is a planned follow-up.
 
 | Light | Codex Lifecycle Event |
 | --- | --- |
-| 🟠 **Working border** | `UserPromptSubmit` and `PostToolUse` (tracked by `session_id`) |
+| 🟠 **Working border** | `UserPromptSubmit` and current-turn tool/model activity, while no input is pending |
 | 🟡 **Approval** | `PermissionRequest` *(immediate native event)* |
-| 🟢 **Done** / 🔵 **Question** | `Stop` (checks `last_assistant_message` / `transcript_path` for trailing `?`) |
-| 🔴 **Failed** | `Stop` with error or `max_tokens`/`max_turns` (`aborted` clears the session) |
+| 🔵 **Question** | `PreToolUse` for `request_user_input_async`, or a verified final reply ending in `?` |
+| 🟢 **Done** | Current root rollout `task_complete` without an error or unresolved question |
+| 🔴 **Failed** | Current root `task_complete.error`; a failed tool/model attempt alone is not terminal |
+| *(Auto-clear)* | `Interrupt` and `SessionEnd` clear only that session |
+
+A Codex-only coordinator combines hook metadata with a read-only watcher of the registered root transcript. `Stop` supplies final text; it does not fire a second completion alert. Commentary and final-answer messages cannot finish a turn by themselves. The passive fallback reads complete metadata and real turn boundaries, so its identity matches hooks even with large session headers.
+
+Once the updated app and CLI are installed, manage only Codex hooks without rebuilding/restarting the app or touching other providers:
+
+```bash
+make install-codex-hooks ARGS="--dry-run"
+make install-codex-hooks
+make remove-codex-hooks
+```
+
+The installer preserves unrelated handlers (including mixed groups), refuses invalid JSON/types, makes a one-time backup, writes atomically, preserves mode/symlink, and refuses a detected concurrent edit. Missing CLI/app/socket calls fail open.
+
+**Limits:** Codex TUI shared-daemon hooks can inherit a stale or different tab identity. Exact tab focus requires a client-specific environment; `codex --no-daemon` avoids the shared server, while a client-side bridge for shared-daemon focus remains a follow-up. Requires a readable local rollout. Non-interactive `codex exec` sessions are ignored. Async question submission returns `accepted` immediately, so that result and unrelated tools cannot clear Question; an exact typed choice resolves only one unambiguously matching pending question. Direct card/free-text answer resolution and child-agent blockers remain unverified. Abrupt terminal close may skip `SessionEnd`; existing Working auto-expiry still applies. Idle transcript watchers stop after ten minutes without file/hook activity and resume on the next hook. When a new session registers, Codex registrations inactive for an hour can expire; recent hook/transcript activity protects active turns, and expired turn IDs are retained in a bounded cache to reject late results. Desktop/IDE/cloud clients need separate verification.
 
 ### Pi Coding Agent
 

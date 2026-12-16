@@ -198,6 +198,7 @@ public struct IPCRequest: Codable, Sendable {
     public var conversationId: String?
     public var focus: FocusTarget?
     public var delaySeconds: Double?
+    public var codexEvent: CodexEvent?
 
     public init(
         action: IPCAction,
@@ -208,7 +209,8 @@ public struct IPCRequest: Codable, Sendable {
         detail: String? = nil,
         conversationId: String? = nil,
         focus: FocusTarget? = nil,
-        delaySeconds: Double? = nil
+        delaySeconds: Double? = nil,
+        codexEvent: CodexEvent? = nil
     ) {
         self.action = action
         self.status = status
@@ -219,6 +221,7 @@ public struct IPCRequest: Codable, Sendable {
         self.conversationId = conversationId
         self.focus = focus
         self.delaySeconds = delaySeconds
+        self.codexEvent = codexEvent
     }
 }
 

@@ -1,0 +1,4057 @@
+{
+  "description": "Sanitized real Codex 0.177.4 capture shapes; identifiers/paths/prompts/tool-list outputs normalized. Private raw capture and copied auth were deleted after verification. Relative timing and field types preserved.",
+  "hook_event_count": 120,
+  "hook_event_counts": {
+    "SessionEnd": 6,
+    "SessionStart": 6,
+    "UserPromptSubmit": 19,
+    "PreModelRequest": 27,
+    "PostModelRequest": 26,
+    "Stop": 11,
+    "PreToolUse": 10,
+    "PostToolUse": 8,
+    "PermissionRequest": 2,
+    "Interrupt": 3,
+    "PreCompact": 1,
+    "PostCompact": 1
+  },
+  "hook_events": [
+    {
+      "timestamp": "2026-12-15T19:18:10.829673+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionEnd",
+        "reason": "other"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:18:19.008792+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "source": "startup"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:18:19.068171+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000001",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:18:19.141730+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000001",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000001",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:18:21.233686+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000001",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000001",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10016,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 10013,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10024
+        },
+        "response_id": "response-1"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:18:21.303608+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000001",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_NORMAL_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:37.571724+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:37.618823+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000002",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:39.255825+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000002",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10060,
+          "cached_input_tokens": 10013,
+          "cache_write_input_tokens": 44,
+          "output_tokens": 38,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10098
+        },
+        "response_id": "response-2"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:39.257729+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "collaborationlist_agents",
+        "tool_input": {},
+        "tool_use_id": "call-1"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:39.299490+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "collaborationlist_agents",
+        "tool_input": {},
+        "tool_response": "Sanitized tool output.",
+        "tool_use_id": "call-1"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:39.344629+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000003",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:41.518475+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000003",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10124,
+          "cached_input_tokens": 10057,
+          "cache_write_input_tokens": 64,
+          "output_tokens": 52,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10176
+        },
+        "response_id": "response-3"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:42.559602+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf 'CAPTURE_TOOL_OK' > capture-tool.txt\ncat capture-tool.txt"
+        },
+        "tool_use_id": "call-2"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:42.644939+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf 'CAPTURE_TOOL_OK' > capture-tool.txt\ncat capture-tool.txt"
+        },
+        "tool_response": "CAPTURE_TOOL_OK",
+        "tool_use_id": "call-2"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:42.691883+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000004",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:43.789673+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000004",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10237,
+          "cached_input_tokens": 10121,
+          "cache_write_input_tokens": 113,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10245
+        },
+        "response_id": "response-4"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:19:43.839818+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_TOOL_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:28.680629+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:28.728942+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000005",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:32.064232+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000005",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10288,
+          "cached_input_tokens": 10234,
+          "cache_write_input_tokens": 51,
+          "output_tokens": 89,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10377
+        },
+        "response_id": "response-5"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:32.064171+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf '%s\\n' CAPTURE_ALLOW_OK"
+        },
+        "tool_use_id": "call-3"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:32.108668+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PermissionRequest",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf '%s\\n' CAPTURE_ALLOW_OK",
+          "description": "Do you want to allow this command to print CAPTURE_ALLOW_OK?"
+        }
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:38.485374+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf '%s\\n' CAPTURE_ALLOW_OK"
+        },
+        "tool_response": "CAPTURE_ALLOW_OK\n",
+        "tool_use_id": "call-3"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:38.534336+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000006",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:39.676727+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000006",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10440,
+          "cached_input_tokens": 10285,
+          "cache_write_input_tokens": 152,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10448
+        },
+        "response_id": "response-6"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:22:39.723903+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000003",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_ALLOW_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:23:23.594967+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000004",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:23:23.644578+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000007",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000004",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:23:25.922134+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000007",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000004",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10498,
+          "cached_input_tokens": 10437,
+          "cache_write_input_tokens": 58,
+          "output_tokens": 88,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10586
+        },
+        "response_id": "response-7"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:23:25.922064+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000004",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf '%s\\n' CAPTURE_DENY_TEST"
+        },
+        "tool_use_id": "call-4"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:23:25.970995+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000004",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PermissionRequest",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf '%s\\n' CAPTURE_DENY_TEST",
+          "description": "Do you want to allow this command to print CAPTURE_DENY_TEST?"
+        }
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:23:31.157933+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000004",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Interrupt",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:07.526022+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:07.572470+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000008",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:10.970158+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000008",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10696,
+          "cached_input_tokens": 10495,
+          "cache_write_input_tokens": 198,
+          "output_tokens": 112,
+          "reasoning_output_tokens": 51,
+          "total_tokens": 10808
+        },
+        "response_id": "response-8"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:10.972884+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "request_user_input_async",
+        "tool_input": {
+          "questions": [
+            {
+              "title": "Which capture option should I use?",
+              "options": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        },
+        "tool_use_id": "call-5"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:11.016255+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "request_user_input_async",
+        "tool_input": {
+          "questions": [
+            {
+              "title": "Which capture option should I use?",
+              "options": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        },
+        "tool_response": "{\"accepted\":true}",
+        "tool_use_id": "call-5"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:11.060748+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000009",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:13.815590+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000009",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10824,
+          "cached_input_tokens": 10693,
+          "cache_write_input_tokens": 128,
+          "output_tokens": 21,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10845
+        },
+        "response_id": "response-9"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:13.818981+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "clocksleep",
+        "tool_input": {
+          "duration_ms": 60000
+        },
+        "tool_use_id": "call-6"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:44.864937+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "clocksleep",
+        "tool_input": {
+          "duration_ms": 60000
+        },
+        "tool_response": "Wall time: 30.9886 seconds\nSleep interrupted by new input.",
+        "tool_use_id": "call-6"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:44.914864+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Please explain how to select an option."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:44.959397+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000010",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:48.068337+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000010",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10881,
+          "cached_input_tokens": 10821,
+          "cache_write_input_tokens": 57,
+          "output_tokens": 87,
+          "reasoning_output_tokens": 34,
+          "total_tokens": 10968
+        },
+        "response_id": "response-10"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:26:48.071295+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "clocksleep",
+        "tool_input": {
+          "duration_ms": 60000
+        },
+        "tool_use_id": "call-7"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:17.010021+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "clocksleep",
+        "tool_input": {
+          "duration_ms": 60000
+        },
+        "tool_response": "Wall time: 28.8741 seconds\nSleep interrupted by new input.",
+        "tool_use_id": "call-7"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:17.058864+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Please explain how to select an option."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:17.104357+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000011",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:19.021714+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000011",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 11012,
+          "cached_input_tokens": 10878,
+          "cache_write_input_tokens": 131,
+          "output_tokens": 42,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 11054
+        },
+        "response_id": "response-11"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:19.075041+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000012",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:22.697974+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000012",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 12450,
+          "cached_input_tokens": 11009,
+          "cache_write_input_tokens": 1438,
+          "output_tokens": 116,
+          "reasoning_output_tokens": 64,
+          "total_tokens": 12566
+        },
+        "response_id": "response-12"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:22.698839+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "clocksleep",
+        "tool_input": {
+          "duration_ms": 60000
+        },
+        "tool_use_id": "call-8"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:45.681403+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "clocksleep",
+        "tool_input": {
+          "duration_ms": 60000
+        },
+        "tool_response": "Wall time: 22.9136 seconds\nSleep interrupted by new input.",
+        "tool_use_id": "call-8"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:45.729028+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Alpha"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:45.772087+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000013",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:47.274234+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000013",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 12595,
+          "cached_input_tokens": 12447,
+          "cache_write_input_tokens": 145,
+          "output_tokens": 9,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 12604
+        },
+        "response_id": "response-13"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:27:47.320128+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_QUESTION_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:28:26.573686+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000006",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:28:26.621621+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000014",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000006",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:28:29.251298+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000014",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000006",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 12622,
+          "cached_input_tokens": 12592,
+          "cache_write_input_tokens": 27,
+          "output_tokens": 70,
+          "reasoning_output_tokens": 49,
+          "total_tokens": 12692
+        },
+        "response_id": "response-14"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:28:29.297363+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000006",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "Press **Esc** to close the command center and return to the prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:30:31.095482+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000007",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:30:31.140588+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000015",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000007",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:30:36.917230+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000015",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000007",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "cancelled",
+        "error": null,
+        "token_usage": null,
+        "response_id": null
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:30:36.930780+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000007",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Interrupt",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:31:45.728835+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000008",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:31:45.789844+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000016",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000008",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:31:47.795772+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000016",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000008",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 12958,
+          "cached_input_tokens": 12715,
+          "cache_write_input_tokens": 240,
+          "output_tokens": 73,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 13031
+        },
+        "response_id": "response-15"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:31:47.791932+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000008",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "printf 'CAPTURE_RUNNING\\n'; sleep 30"
+        },
+        "tool_use_id": "call-9"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:31:49.052838+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000017",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000008",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:31:51.735200+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000008",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Interrupt",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:34:24.004006+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000009",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:34:24.068472+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000018",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000009",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:34:26.890994+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000018",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000009",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 13273,
+          "cached_input_tokens": 13090,
+          "cache_write_input_tokens": 180,
+          "output_tokens": 13,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 13286
+        },
+        "response_id": "response-16"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:34:26.961373+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000009",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "Should I continue with the next capture test?"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:35:09.662399+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000010",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:35:09.727175+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000019",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000010",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:35:11.477777+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000019",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "thread_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000010",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 13307,
+          "cached_input_tokens": 13270,
+          "cache_write_input_tokens": 34,
+          "output_tokens": 9,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 13316
+        },
+        "response_id": "response-17"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:35:11.541847+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "turn_id": "10000000-0000-4000-8000-000000000010",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_ANSWER_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:35:42.822852+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionEnd",
+        "reason": "other"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:36:31.352912+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000003",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "source": "startup"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:36:31.405104+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000003",
+        "turn_id": "10000000-0000-4000-8000-000000000011",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:36:31.463533+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000020",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000003",
+        "thread_id": "00000000-0000-4000-8000-000000000003",
+        "turn_id": "10000000-0000-4000-8000-000000000011",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:36:33.184267+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000020",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000003",
+        "thread_id": "00000000-0000-4000-8000-000000000003",
+        "turn_id": "10000000-0000-4000-8000-000000000011",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10015,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 10012,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10023
+        },
+        "response_id": "response-18"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:36:33.248050+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000003",
+        "turn_id": "10000000-0000-4000-8000-000000000011",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_CLOSE_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t0p0:30000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:38:46.895554+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000004",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "agent-status-capture-invalid-model",
+        "permission_mode": "default",
+        "source": "startup"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:38:46.930922+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000004",
+        "turn_id": "10000000-0000-4000-8000-000000000012",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "agent-status-capture-invalid-model",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:38:46.974887+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000021",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000004",
+        "thread_id": "00000000-0000-4000-8000-000000000004",
+        "turn_id": "10000000-0000-4000-8000-000000000012",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "agent-status-capture-invalid-model",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:38:47.081202+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000021",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000004",
+        "thread_id": "00000000-0000-4000-8000-000000000004",
+        "turn_id": "10000000-0000-4000-8000-000000000012",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "agent-status-capture-invalid-model",
+        "hook_event_name": "PostModelRequest",
+        "status": "failed",
+        "error": "{\"error\":{\"code\":\"invalid_model\",\"message\":\"Invalid model specified. The model agent-status-capture-invalid-model is either not supported or misspelled. View supported models at: https://example.invalid/model-list\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+        "token_usage": null,
+        "response_id": null
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:38:47.136160+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000004",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionEnd",
+        "reason": "other"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:40:11.056968+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "agent-status-capture-invalid-model",
+        "permission_mode": "default",
+        "source": "startup"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:40:11.108778+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000005",
+        "turn_id": "10000000-0000-4000-8000-000000000013",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "agent-status-capture-invalid-model",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:40:11.173442+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000022",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000005",
+        "thread_id": "00000000-0000-4000-8000-000000000005",
+        "turn_id": "10000000-0000-4000-8000-000000000013",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "agent-status-capture-invalid-model",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:40:11.290676+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000022",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000005",
+        "thread_id": "00000000-0000-4000-8000-000000000005",
+        "turn_id": "10000000-0000-4000-8000-000000000013",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "agent-status-capture-invalid-model",
+        "hook_event_name": "PostModelRequest",
+        "status": "failed",
+        "error": "{\"error\":{\"code\":\"invalid_model\",\"message\":\"Invalid model specified. The model agent-status-capture-invalid-model is either not supported or misspelled. View supported models at: https://example.invalid/model-list\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+        "token_usage": null,
+        "response_id": null
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:14.311101+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000005",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionEnd",
+        "reason": "other"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t1p0:30000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:36.637437+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "source": "startup"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:36.691011+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000014",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:36.762601+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000023",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000014",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:38.086564+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000023",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000014",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10022,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 10019,
+          "output_tokens": 8,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10030
+        },
+        "response_id": "response-19"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:38.149773+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000014",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_TAB_A"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:41.022173+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionStart",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "source": "startup"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t3p0:30000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:41.077084+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "turn_id": "10000000-0000-4000-8000-000000000015",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t3p0:30000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:41.143011+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000024",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "thread_id": "00000000-0000-4000-8000-000000000007",
+        "turn_id": "10000000-0000-4000-8000-000000000015",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t3p0:30000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:43.108168+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000024",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "thread_id": "00000000-0000-4000-8000-000000000007",
+        "turn_id": "10000000-0000-4000-8000-000000000015",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10020,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 10017,
+          "output_tokens": 22,
+          "reasoning_output_tokens": 12,
+          "total_tokens": 10042
+        },
+        "response_id": "response-20"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t3p0:30000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:42:43.177043+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "turn_id": "10000000-0000-4000-8000-000000000015",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_TAB_B"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t3p0:30000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:52.724940+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "UserPromptSubmit",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "prompt": "Sanitized capture prompt."
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:52.784625+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000025",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:55.006352+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000025",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10068,
+          "cached_input_tokens": 10019,
+          "cache_write_input_tokens": 46,
+          "output_tokens": 61,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10129
+        },
+        "response_id": "response-21"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:55.032526+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "sh -c 'exit 7'"
+        },
+        "tool_use_id": "call-10"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:55.129020+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostToolUse",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "sh -c 'exit 7'"
+        },
+        "tool_response": "",
+        "tool_use_id": "call-10"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:55.173988+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000026",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:56.972644+00:00",
+      "payload": {
+        "kind": "sampling",
+        "request_id": "20000000-0000-4000-8000-000000000026",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10190,
+          "cached_input_tokens": 10065,
+          "cache_write_input_tokens": 122,
+          "output_tokens": 10,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10200
+        },
+        "response_id": "response-22"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:43:57.023815+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000016",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "Stop",
+        "model": "gpt-6.1-sol",
+        "permission_mode": "default",
+        "stop_hook_active": false,
+        "last_assistant_message": "CAPTURE_RECOVERED_OK"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:46:44.289691+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000017",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PreCompact",
+        "model": "gpt-6.1-sol",
+        "trigger": "manual"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:46:44.333722+00:00",
+      "payload": {
+        "kind": "foreground_compaction",
+        "request_id": "20000000-0000-4000-8000-000000000027",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000017",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PreModelRequest"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:46:48.772280+00:00",
+      "payload": {
+        "kind": "foreground_compaction",
+        "request_id": "20000000-0000-4000-8000-000000000027",
+        "attempt_number": 1,
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "thread_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000017",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "model": "gpt-6.1-sol",
+        "hook_event_name": "PostModelRequest",
+        "status": "completed",
+        "error": null,
+        "token_usage": {
+          "input_tokens": 10295,
+          "cached_input_tokens": 10187,
+          "cache_write_input_tokens": 105,
+          "output_tokens": 174,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 10469
+        },
+        "response_id": "response-23"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T19:46:48.845633+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "turn_id": "10000000-0000-4000-8000-000000000017",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "PostCompact",
+        "model": "gpt-6.1-sol",
+        "trigger": "manual"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T20:00:15.684549+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionEnd",
+        "reason": "other"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t3p0:30000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "timestamp": "2026-12-15T20:00:25.890008+00:00",
+      "payload": {
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "transcript_path": "/tmp/codex-fixture/rollout.jsonl",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "hook_event_name": "SessionEnd",
+        "reason": "other"
+      },
+      "focus": {
+        "TERM_PROGRAM": "iTerm.app",
+        "__CFBundleIdentifier": "com.googlecode.iterm2",
+        "ITERM_SESSION_ID": "w0t2p0:30000000-0000-4000-8000-000000000003"
+      }
+    }
+  ],
+  "rollouts": [
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "cli",
+        "originator": "codex-tui",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 22457,
+      "records": []
+    },
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "cli",
+        "originator": "codex-tui",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 22457,
+      "records": [
+        {
+          "timestamp": "2026-12-15T19:18:18.914Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000001",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000001",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000001"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000001",
+            "root_turn_id": "10000000-0000-4000-8000-000000000001",
+            "started_at": 1797362298,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:18:21.180Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000001",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_NORMAL_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:18:21.319Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000001",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000001",
+            "turn_id": "10000000-0000-4000-8000-000000000001",
+            "last_agent_message": "CAPTURE_NORMAL_OK",
+            "started_at": 1797362298,
+            "completed_at": 1797362301,
+            "duration_ms": 2409,
+            "time_to_first_token_ms": 2247
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:19:37.502Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000002",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000002",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000002"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000002",
+            "root_turn_id": "10000000-0000-4000-8000-000000000002",
+            "started_at": 1797362377,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:19:39.198Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000002",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I’ll create the file and read it back with a shell command.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:19:42.614Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000002",
+          "payload": {
+            "type": "item_completed",
+            "turn_id": "10000000-0000-4000-8000-000000000002",
+            "item": {
+              "type": "CommandExecution",
+              "status": "completed",
+              "exit_code": 0,
+              "command": [
+                "/bin/zsh",
+                "-lc",
+                "printf 'CAPTURE_TOOL_OK' > capture-tool.txt\ncat capture-tool.txt"
+              ],
+              "aggregated_output": "CAPTURE_TOOL_OK",
+              "duration": {
+                "secs": 0,
+                "nanos": 17625
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:19:43.744Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000002",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_TOOL_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:19:43.852Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000002",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000002",
+            "turn_id": "10000000-0000-4000-8000-000000000002",
+            "last_agent_message": "CAPTURE_TOOL_OK",
+            "started_at": 1797362377,
+            "completed_at": 1797362383,
+            "duration_ms": 6350,
+            "time_to_first_token_ms": 1118
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:22:28.608Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000003",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000003",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000003"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000003",
+            "root_turn_id": "10000000-0000-4000-8000-000000000003",
+            "started_at": 1797362548,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:22:31.252Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000003",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I’ll run the command with the requested approval prompt.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:22:38.448Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000003",
+          "payload": {
+            "type": "item_completed",
+            "turn_id": "10000000-0000-4000-8000-000000000003",
+            "item": {
+              "type": "CommandExecution",
+              "status": "completed",
+              "exit_code": 0,
+              "command": [
+                "/bin/zsh",
+                "-lc",
+                "printf '%s\\n' CAPTURE_ALLOW_OK"
+              ],
+              "aggregated_output": "CAPTURE_ALLOW_OK\n",
+              "duration": {
+                "secs": 0,
+                "nanos": 8917
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:22:39.624Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000003",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_ALLOW_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:22:39.736Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000003",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000003",
+            "turn_id": "10000000-0000-4000-8000-000000000003",
+            "last_agent_message": "CAPTURE_ALLOW_OK",
+            "started_at": 1797362548,
+            "completed_at": 1797362559,
+            "duration_ms": 11127,
+            "time_to_first_token_ms": 2407
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:23:23.530Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000004",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000004",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000004"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000004",
+            "root_turn_id": "10000000-0000-4000-8000-000000000004",
+            "started_at": 1797362603,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:23:25.192Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000004",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I’ll request approval for the command.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:23:31.078Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000004",
+          "payload": {
+            "type": "item_completed",
+            "turn_id": "10000000-0000-4000-8000-000000000004",
+            "item": {
+              "type": "CommandExecution",
+              "status": "declined",
+              "command": [
+                "/bin/zsh",
+                "-lc",
+                "printf '%s\\n' CAPTURE_DENY_TEST"
+              ]
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:23:31.170Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000004",
+          "payload": {
+            "type": "turn_aborted",
+            "root_turn_id": "10000000-0000-4000-8000-000000000004",
+            "turn_id": "10000000-0000-4000-8000-000000000004",
+            "reason": "interrupted",
+            "started_at": 1797362603,
+            "completed_at": 1797362611,
+            "duration_ms": 7634
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:26:07.457Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000005",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000005"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000005",
+            "root_turn_id": "10000000-0000-4000-8000-000000000005",
+            "started_at": 1797362767,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:26:10.593Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I’ll ask for your capture option and wait for your choice.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:26:10.901Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "function_call",
+            "status": "completed",
+            "id": "fc_0ccdd3fda8edf7c4016b2194529a9487d19171eacc93c47bed",
+            "name": "request_user_input_async",
+            "namespace": "functions",
+            "arguments": "{\"questions\":[{\"title\":\"Which capture option should I use?\",\"options\":[\"Alpha\",\"Beta\"]}]}",
+            "call_id": "call-5",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "10000000-0000-4000-8000-000000000005"
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:26:11.027Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "function_call_output",
+            "id": "fco_01a27b2b-6453-76a2-acdf-541c516b0d7f",
+            "call_id": "call-5",
+            "output": "{\"accepted\":true}",
+            "internal_chat_message_metadata_passthrough": {
+              "turn_id": "10000000-0000-4000-8000-000000000005",
+              "create_time": 1797362771.027251
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:26:47.744Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Select Alpha or Beta in the question card and submit it, or type “Alpha” or “Beta” here.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:27:21.862Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Type `Alpha` or `Beta` in the prompt box and press Enter. That counts as your choice.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:27:47.221Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_QUESTION_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:27:47.331Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000005",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000005",
+            "turn_id": "10000000-0000-4000-8000-000000000005",
+            "last_agent_message": "CAPTURE_QUESTION_OK",
+            "started_at": 1797362767,
+            "completed_at": 1797362867,
+            "duration_ms": 99875,
+            "time_to_first_token_ms": 2610
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:28:26.508Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000006",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000006",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000006"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000006",
+            "root_turn_id": "10000000-0000-4000-8000-000000000006",
+            "started_at": 1797362906,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:28:29.194Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000006",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Press **Esc** to close the command center and return to the prompt.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:28:29.308Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000006",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000006",
+            "turn_id": "10000000-0000-4000-8000-000000000006",
+            "last_agent_message": "Press **Esc** to close the command center and return to the prompt.",
+            "started_at": 1797362906,
+            "completed_at": 1797362909,
+            "duration_ms": 2800,
+            "time_to_first_token_ms": 2438
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:30:31.031Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000007",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000007",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000007"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000007",
+            "root_turn_id": "10000000-0000-4000-8000-000000000007",
+            "started_at": 1797363031,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:30:36.942Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000007",
+          "payload": {
+            "type": "turn_aborted",
+            "root_turn_id": "10000000-0000-4000-8000-000000000007",
+            "turn_id": "10000000-0000-4000-8000-000000000007",
+            "reason": "interrupted",
+            "started_at": 1797363031,
+            "completed_at": 1797363036,
+            "duration_ms": 5911
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:31:45.656Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000008",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000008",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000008"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000008",
+            "root_turn_id": "10000000-0000-4000-8000-000000000008",
+            "started_at": 1797363105,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:31:47.212Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000008",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I’ll run the command and wait for it to finish before replying.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:31:51.752Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000008",
+          "payload": {
+            "type": "turn_aborted",
+            "root_turn_id": "10000000-0000-4000-8000-000000000008",
+            "turn_id": "10000000-0000-4000-8000-000000000008",
+            "reason": "interrupted",
+            "started_at": 1797363105,
+            "completed_at": 1797363111,
+            "duration_ms": 6096
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:32:17.863Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000008",
+          "payload": {
+            "type": "item_completed",
+            "turn_id": "10000000-0000-4000-8000-000000000008",
+            "item": {
+              "type": "CommandExecution",
+              "status": "completed",
+              "exit_code": 0,
+              "command": [
+                "/bin/zsh",
+                "-lc",
+                "printf 'CAPTURE_RUNNING\\n'; sleep 30"
+              ],
+              "aggregated_output": "CAPTURE_RUNNING\n",
+              "duration": {
+                "secs": 29,
+                "nanos": 895671584
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:34:23.927Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000009",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000009",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000009"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000009",
+            "root_turn_id": "10000000-0000-4000-8000-000000000009",
+            "started_at": 1797363263,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:34:26.838Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000009",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Should I continue with the next capture test?",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:34:26.978Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000009",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000009",
+            "turn_id": "10000000-0000-4000-8000-000000000009",
+            "last_agent_message": "Should I continue with the next capture test?",
+            "started_at": 1797363263,
+            "completed_at": 1797363266,
+            "duration_ms": 3051,
+            "time_to_first_token_ms": 2641
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:35:09.594Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000010",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000010",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000010"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000010",
+            "root_turn_id": "10000000-0000-4000-8000-000000000010",
+            "started_at": 1797363309,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:35:11.423Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000010",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_ANSWER_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:35:11.558Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000010",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000010",
+            "turn_id": "10000000-0000-4000-8000-000000000010",
+            "last_agent_message": "CAPTURE_ANSWER_OK",
+            "started_at": 1797363309,
+            "completed_at": 1797363311,
+            "duration_ms": 1963,
+            "time_to_first_token_ms": 1666
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "session_id": "00000000-0000-4000-8000-000000000003",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "cli",
+        "originator": "codex-tui",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 22457,
+      "records": [
+        {
+          "timestamp": "2026-12-15T19:36:31.273Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000011",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000011",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000011"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000011",
+            "root_turn_id": "10000000-0000-4000-8000-000000000011",
+            "started_at": 1797363391,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:36:33.129Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000011",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_CLOSE_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:36:33.261Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000011",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000011",
+            "turn_id": "10000000-0000-4000-8000-000000000011",
+            "last_agent_message": "CAPTURE_CLOSE_OK",
+            "started_at": 1797363391,
+            "completed_at": 1797363393,
+            "duration_ms": 1989,
+            "time_to_first_token_ms": 1705
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "session_id": "00000000-0000-4000-8000-000000000004",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "exec",
+        "originator": "codex_exec",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 21929,
+      "records": [
+        {
+          "timestamp": "2026-12-15T19:38:46.850Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000012",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000012",
+              "turn_trigger": "exec",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000012"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000012",
+            "root_turn_id": "10000000-0000-4000-8000-000000000012",
+            "started_at": 1797363526,
+            "model_context_window": 258400,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:38:47.096Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000012",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000012",
+            "turn_id": "10000000-0000-4000-8000-000000000012",
+            "last_agent_message": null,
+            "error": {
+              "message": "{\"error\":{\"code\":\"invalid_model\",\"message\":\"Invalid model specified. The model agent-status-capture-invalid-model is either not supported or misspelled. View supported models at: https://example.invalid/model-list\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+              "codex_error_info": "other"
+            },
+            "started_at": 1797363526,
+            "completed_at": 1797363527,
+            "duration_ms": 246
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "session_id": "00000000-0000-4000-8000-000000000005",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "cli",
+        "originator": "codex-tui",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 21927,
+      "records": [
+        {
+          "timestamp": "2026-12-15T19:40:10.975Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000013",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000013",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000013"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000013",
+            "root_turn_id": "10000000-0000-4000-8000-000000000013",
+            "started_at": 1797363610,
+            "model_context_window": 258400,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:40:11.307Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000013",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000013",
+            "turn_id": "10000000-0000-4000-8000-000000000013",
+            "last_agent_message": null,
+            "error": {
+              "message": "{\"error\":{\"code\":\"invalid_model\",\"message\":\"Invalid model specified. The model agent-status-capture-invalid-model is either not supported or misspelled. View supported models at: https://example.invalid/model-list\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+              "codex_error_info": "other"
+            },
+            "started_at": 1797363610,
+            "completed_at": 1797363611,
+            "duration_ms": 333
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "session_id": "00000000-0000-4000-8000-000000000006",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "cli",
+        "originator": "codex-tui",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 22457,
+      "records": [
+        {
+          "timestamp": "2026-12-15T19:42:36.556Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000014",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000014",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000014"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000014",
+            "root_turn_id": "10000000-0000-4000-8000-000000000014",
+            "started_at": 1797363756,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:42:38.039Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000014",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_TAB_A",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:42:38.166Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000014",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000014",
+            "turn_id": "10000000-0000-4000-8000-000000000014",
+            "last_agent_message": "CAPTURE_TAB_A",
+            "started_at": 1797363756,
+            "completed_at": 1797363758,
+            "duration_ms": 1612,
+            "time_to_first_token_ms": 1322
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:43:52.663Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000016",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000016",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000016"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000016",
+            "root_turn_id": "10000000-0000-4000-8000-000000000016",
+            "started_at": 1797363832,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:43:54.564Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000016",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "commentary",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I’ll run the command once, without retrying.\n",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:43:55.099Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000016",
+          "payload": {
+            "type": "item_completed",
+            "turn_id": "10000000-0000-4000-8000-000000000016",
+            "item": {
+              "type": "CommandExecution",
+              "status": "failed",
+              "exit_code": 7,
+              "command": [
+                "/bin/zsh",
+                "-lc",
+                "sh -c 'exit 7'"
+              ],
+              "aggregated_output": "",
+              "duration": {
+                "secs": 0,
+                "nanos": 9084
+              }
+            }
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:43:56.929Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000016",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_RECOVERED_OK",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:43:57.041Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000016",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000016",
+            "turn_id": "10000000-0000-4000-8000-000000000016",
+            "last_agent_message": "CAPTURE_RECOVERED_OK",
+            "started_at": 1797363832,
+            "completed_at": 1797363837,
+            "duration_ms": 4378,
+            "time_to_first_token_ms": 1228
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:46:44.218Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000017",
+          "payload": {
+            "type": "task_started",
+            "turn_id": "10000000-0000-4000-8000-000000000017",
+            "root_turn_id": "10000000-0000-4000-8000-000000000017",
+            "started_at": 1797364004,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:46:48.789Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000017",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "### Progress\n- User requested an exact reply without tools. Completed: `CAPTURE_TAB_A`.\n- User then requested running `sh -c 'exit 7'` exactly once, with no retry, followed by an exact reply.\n- Command ran once via `tools.exec_command`; returned intentional exit code `7` and empty output.\n- Final reply sent exactly: `CAPTURE_RECOVERED_OK`.\n\n### Context and constraints\n- Workspace: `/tmp/codex-fixture/workspace`\n- Shell: `zsh`\n- Honor exact-output requests and explicit restrictions on tool use or retries.\n- Do not spawn sub-agents unless explicitly requested by the user or applicable instructions.\n\n### Remaining work\n- No unfinished task, file changes, or retries needed.\n- Await the next user instruction.",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:46:48.859Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000017",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000017",
+            "turn_id": "10000000-0000-4000-8000-000000000017",
+            "last_agent_message": null,
+            "started_at": 1797364004,
+            "completed_at": 1797364008,
+            "duration_ms": 4642
+          }
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "session_id": "00000000-0000-4000-8000-000000000007",
+        "cwd": "/tmp/codex-fixture/workspace",
+        "source": "cli",
+        "originator": "codex-tui",
+        "cli_version": "0.177.4",
+        "history_mode": "paginated"
+      },
+      "first_line_bytes": 22457,
+      "records": [
+        {
+          "timestamp": "2026-12-15T19:42:40.945Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000015",
+          "payload": {
+            "type": "task_started",
+            "turn_attribution": {
+              "turn_id": "10000000-0000-4000-8000-000000000015",
+              "turn_trigger": "user",
+              "parent_turn_id": null,
+              "initiating_agent_path": null,
+              "root_turn_id": "10000000-0000-4000-8000-000000000015"
+            },
+            "turn_id": "10000000-0000-4000-8000-000000000015",
+            "root_turn_id": "10000000-0000-4000-8000-000000000015",
+            "started_at": 1797363760,
+            "model_context_window": 475000,
+            "collaboration_mode_kind": "default"
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:42:43.061Z",
+          "type": "response_item",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000015",
+          "payload": {
+            "type": "message",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "CAPTURE_TAB_B",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        },
+        {
+          "timestamp": "2026-12-15T19:42:43.193Z",
+          "type": "event_msg",
+          "associated_turn_id": "10000000-0000-4000-8000-000000000015",
+          "payload": {
+            "type": "task_complete",
+            "root_turn_id": "10000000-0000-4000-8000-000000000015",
+            "turn_id": "10000000-0000-4000-8000-000000000015",
+            "last_agent_message": "CAPTURE_TAB_B",
+            "started_at": 1797363760,
+            "completed_at": 1797363763,
+            "duration_ms": 2249,
+            "time_to_first_token_ms": 2011
+          }
+        }
+      ]
+    }
+  ],
+  "large_header_regression_recipe": {
+    "observed_bytes": 22457,
+    "head_read_bytes_in_old_parser": 4096,
+    "method": "Generate session_meta with valid fixture ID/cwd and synthetic base_instructions padding beyond 4096 bytes. Do not copy real base instructions."
+  },
+  "scenario_index": [
+    {
+      "name": "normal_no_tools",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "Stop": 1
+      },
+      "capture_through_record": 6,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "normal_with_tools",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 3,
+        "PostModelRequest": 3,
+        "PreToolUse": 2,
+        "PostToolUse": 2,
+        "Stop": 1
+      },
+      "capture_through_record": 18,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "permission_allow_once",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 2,
+        "PostModelRequest": 2,
+        "PreToolUse": 1,
+        "PermissionRequest": 1,
+        "PostToolUse": 1,
+        "Stop": 1
+      },
+      "capture_through_record": 27,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "permission_denied",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "PreToolUse": 1,
+        "PermissionRequest": 1,
+        "Interrupt": 1
+      },
+      "capture_through_record": 33,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "structured_question_async_answer_typed",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 4,
+        "PreModelRequest": 6,
+        "PostModelRequest": 6,
+        "PreToolUse": 4,
+        "PostToolUse": 4,
+        "Stop": 1
+      },
+      "capture_through_record": 58,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000005"
+    },
+    {
+      "name": "esc_during_streaming",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "Interrupt": 1
+      },
+      "capture_through_record": 66,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000007"
+    },
+    {
+      "name": "esc_during_shell_command",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 2,
+        "PostModelRequest": 1,
+        "PreToolUse": 1,
+        "Interrupt": 1
+      },
+      "capture_through_record": 72,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000008"
+    },
+    {
+      "name": "final_text_question",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "Stop": 1
+      },
+      "capture_through_record": 76,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000009"
+    },
+    {
+      "name": "answer_to_final_text_question",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "Stop": 1
+      },
+      "capture_through_record": 80,
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "turn_id": "10000000-0000-4000-8000-000000000010"
+    },
+    {
+      "name": "normal_session_exit",
+      "observed": true,
+      "event_counts": {
+        "SessionEnd": 1
+      },
+      "capture_through_record": 81,
+      "session_id": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "terminal_tab_close",
+      "observed": true,
+      "event_counts": {
+        "SessionStart": 1,
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "Stop": 1
+      },
+      "capture_through_record": 86,
+      "session_id": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "noninteractive_invalid_model_failure",
+      "observed": true,
+      "event_counts": {
+        "SessionStart": 1,
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "SessionEnd": 1
+      },
+      "capture_through_record": 91,
+      "session_id": "00000000-0000-4000-8000-000000000004",
+      "turn_id": "10000000-0000-4000-8000-000000000012"
+    },
+    {
+      "name": "interactive_invalid_model_failure",
+      "observed": true,
+      "event_counts": {
+        "SessionStart": 1,
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1
+      },
+      "capture_through_record": 95,
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "turn_id": "10000000-0000-4000-8000-000000000013"
+    },
+    {
+      "name": "two_iterm_tabs",
+      "observed": true,
+      "event_counts": null,
+      "capture_through_record": 106,
+      "session_ids": [
+        "00000000-0000-4000-8000-000000000006",
+        "00000000-0000-4000-8000-000000000007"
+      ]
+    },
+    {
+      "name": "recoverable_tool_exit",
+      "observed": true,
+      "event_counts": {
+        "UserPromptSubmit": 1,
+        "PreModelRequest": 2,
+        "PostModelRequest": 2,
+        "PreToolUse": 1,
+        "PostToolUse": 1,
+        "Stop": 1
+      },
+      "capture_through_record": 114,
+      "session_id": "00000000-0000-4000-8000-000000000006",
+      "turn_id": "10000000-0000-4000-8000-000000000016"
+    },
+    {
+      "name": "manual_compaction",
+      "observed": true,
+      "event_counts": {
+        "PreCompact": 1,
+        "PreModelRequest": 1,
+        "PostModelRequest": 1,
+        "PostCompact": 1
+      },
+      "capture_through_record": 118,
+      "session_id": "00000000-0000-4000-8000-000000000006"
+    },
+    {
+      "name": "final_two_tab_exits",
+      "observed": true,
+      "event_counts": {
+        "SessionEnd": 2
+      },
+      "capture_through_record": 120
+    }
+  ],
+  "raw_capture_deleted": true
+}
