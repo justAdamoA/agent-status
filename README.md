@@ -245,12 +245,16 @@ Wired into `~/.gemini/config/hooks.json` (see [hooks/agy-hooks.json](hooks/agy-h
 
 | Light | `agy` Lifecycle Event |
 | --- | --- |
-| 🟢 **Done** | `Stop` with normal completion (`NO_TOOL_CALL`, etc.) |
+| 🟢 **Done** | `Stop` with normal completion (`NO_TOOL_CALL`, etc.) once `fullyIdle` is not `false` |
 | 🔴 **Failed** | `Stop` with `ERROR`, `MAX_INVOCATIONS`, `MAX_TOKEN_BUDGET_EXCEEDED`, or non-empty error |
-| 🔵 **Question** | `PreToolUse` on `ask_question`, or `Stop` where the assistant's final line ends with `?` |
+| 🔵 **Question** | `PreToolUse` on `ask_question`, or `Stop` (`fullyIdle` not `false`) where the assistant's final line ends with `?` |
 | 🟡 **Approval** | `PreToolUse` on `run_command` with `BypassSandbox: true` *(10s debounce)* or edits outside workspace *(2s debounce)* so fast Always-Allowed calls cancel silently, or artifacts with `RequestFeedback: true` *(immediate)* |
-| 🟠 **Working border** | `PreInvocation` (tracks active sessions by `conversationId`; clears automatically on `Stop`, `ask_question`, or approval) |
+| 🟠 **Working border** | `PreInvocation` (tracks active sessions by `conversationId`; stays active while background tasks or subagents run, clears on final `Stop`, `ask_question`, or approval) |
 | *(Auto-clear)* | `PreInvocation` (clears old light for that conversation), `PostToolUse` on `ask_question`/approval tools, or `Stop` (`USER_CANCELED`) |
+
+Subagent hooks (`conversationId != rootConversationId`) are ignored so background subagents do not spawn stray lights.
+
+**Limits:** In current `agy` releases, pressing **Esc** to cancel, **denying** an approval prompt, or exiting with `/exit` emits no hook events — so an active 🟠 Working border or 🟡 Approval light stays on until the next turn starts, you clear it manually (`⌘K`), or `Auto-Expire` removes it. Non-interactive `agy -p` runs fire the same hooks and environment as interactive sessions and cannot be filtered out. Missing CLI, app, or socket never blocks `agy`.
 
 ### OpenCode V2
 

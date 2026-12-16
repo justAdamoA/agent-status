@@ -250,6 +250,86 @@ do {
     assertEqual(req3?.conversationId, "conv-10", "preInvocation 3 convId")
 }
 
+// 10b. Stop with fullyIdle: false is ignored for normal completion (background task/subagent still running)
+do {
+    let notIdle = encodeJSON([
+        "hookEventName": "Stop",
+        "terminationReason": "NO_TOOL_CALL",
+        "fullyIdle": false,
+        "conversationId": "conv-10b",
+        "rootConversationId": "conv-10b",
+        "workspacePaths": ["/Users/me/app"],
+    ])
+    assertNil(AgyHookProcessor.process(payloadData: notIdle, env: sampleEnv), "stop fullyIdle false ignored")
+
+    let idleNow = encodeJSON([
+        "hookEventName": "Stop",
+        "terminationReason": "NO_TOOL_CALL",
+        "fullyIdle": true,
+        "conversationId": "conv-10b",
+        "rootConversationId": "conv-10b",
+        "workspacePaths": ["/Users/me/app"],
+    ])
+    let doneReq = AgyHookProcessor.process(payloadData: idleNow, env: sampleEnv)
+    assertEqual(doneReq?.action, .set, "stop fullyIdle true action")
+    assertEqual(doneReq?.status, .done, "stop fullyIdle true status")
+
+    let errorWhileNotIdle = encodeJSON([
+        "hookEventName": "Stop",
+        "terminationReason": "ERROR",
+        "error": "Background crash",
+        "fullyIdle": false,
+        "conversationId": "conv-10b",
+        "rootConversationId": "conv-10b",
+    ])
+    let errReq = AgyHookProcessor.process(payloadData: errorWhileNotIdle, env: sampleEnv)
+    assertEqual(errReq?.status, .failed, "stop error still fires when fullyIdle false")
+}
+
+// 10c. Subagent events (conversationId != rootConversationId) are ignored
+do {
+    let subPreInv = encodeJSON([
+        "hookEventName": "PreInvocation",
+        "invocationNum": 0,
+        "conversationId": "sub-1",
+        "rootConversationId": "root-1",
+        "workspacePaths": ["/Users/me/app"],
+    ])
+    assertNil(AgyHookProcessor.process(payloadData: subPreInv, env: sampleEnv), "subagent PreInvocation ignored")
+
+    let subStop = encodeJSON([
+        "hookEventName": "Stop",
+        "terminationReason": "NO_TOOL_CALL",
+        "fullyIdle": true,
+        "conversationId": "sub-1",
+        "rootConversationId": "root-1",
+        "workspacePaths": ["/Users/me/app"],
+    ])
+    assertNil(AgyHookProcessor.process(payloadData: subStop, env: sampleEnv), "subagent Stop ignored")
+
+    let subQuestion = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "sub-1",
+        "rootConversationId": "root-1",
+        "toolCall": [
+            "name": "ask_question",
+            "args": ["questions": [["question": "Subagent question?"]]],
+        ],
+    ])
+    assertNil(AgyHookProcessor.process(payloadData: subQuestion, env: sampleEnv), "subagent PreToolUse ignored")
+
+    let rootStop = encodeJSON([
+        "hookEventName": "Stop",
+        "terminationReason": "NO_TOOL_CALL",
+        "fullyIdle": true,
+        "conversationId": "root-1",
+        "rootConversationId": "root-1",
+        "workspacePaths": ["/Users/me/app"],
+    ])
+    let rootReq = AgyHookProcessor.process(payloadData: rootStop, env: sampleEnv)
+    assertEqual(rootReq?.status, .done, "root Stop with matching rootConversationId still emits done")
+}
+
 // 11. FocusTarget TERM_PROGRAM fallback
 do {
     let target = FocusTarget.fromEnvironment(["TERM_PROGRAM": "ghostty", "TMUX_PANE": "%4"])

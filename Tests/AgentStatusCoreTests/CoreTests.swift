@@ -259,6 +259,66 @@ struct CoreTests {
         #expect(req3?.conversationId == "conv-10")
     }
 
+    @Test("Stop with fullyIdle false is ignored for normal completion")
+    func stopFullyIdleFalse() throws {
+        let notIdle = try encodeJSON([
+            "hookEventName": "Stop",
+            "terminationReason": "NO_TOOL_CALL",
+            "fullyIdle": false,
+            "conversationId": "conv-10b",
+            "rootConversationId": "conv-10b",
+        ])
+        #expect(AgyHookProcessor.process(payloadData: notIdle, env: sampleEnv) == nil)
+
+        let idleNow = try encodeJSON([
+            "hookEventName": "Stop",
+            "terminationReason": "NO_TOOL_CALL",
+            "fullyIdle": true,
+            "conversationId": "conv-10b",
+            "rootConversationId": "conv-10b",
+        ])
+        #expect(AgyHookProcessor.process(payloadData: idleNow, env: sampleEnv)?.status == .done)
+
+        let errorWhileNotIdle = try encodeJSON([
+            "hookEventName": "Stop",
+            "terminationReason": "ERROR",
+            "error": "Background crash",
+            "fullyIdle": false,
+            "conversationId": "conv-10b",
+            "rootConversationId": "conv-10b",
+        ])
+        #expect(AgyHookProcessor.process(payloadData: errorWhileNotIdle, env: sampleEnv)?.status == .failed)
+    }
+
+    @Test("Subagent events with conversationId != rootConversationId are ignored")
+    func subagentEventsIgnored() throws {
+        let subStop = try encodeJSON([
+            "hookEventName": "Stop",
+            "terminationReason": "NO_TOOL_CALL",
+            "fullyIdle": true,
+            "conversationId": "sub-1",
+            "rootConversationId": "root-1",
+        ])
+        #expect(AgyHookProcessor.process(payloadData: subStop, env: sampleEnv) == nil)
+
+        let subPreInv = try encodeJSON([
+            "hookEventName": "PreInvocation",
+            "invocationNum": 0,
+            "conversationId": "sub-1",
+            "rootConversationId": "root-1",
+        ])
+        #expect(AgyHookProcessor.process(payloadData: subPreInv, env: sampleEnv) == nil)
+
+        let rootStop = try encodeJSON([
+            "hookEventName": "Stop",
+            "terminationReason": "NO_TOOL_CALL",
+            "fullyIdle": true,
+            "conversationId": "root-1",
+            "rootConversationId": "root-1",
+        ])
+        #expect(AgyHookProcessor.process(payloadData: rootStop, env: sampleEnv)?.status == .done)
+    }
+
     @Test("FocusTarget falls back to TERM_PROGRAM mapping")
     func focusTargetFallback() {
         let target = FocusTarget.fromEnvironment(["TERM_PROGRAM": "ghostty", "TMUX_PANE": "%4"])

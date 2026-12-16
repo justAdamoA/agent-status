@@ -3,6 +3,7 @@ import Foundation
 public struct AgyHookInput {
     public var hookEventName: String
     public var conversationId: String?
+    public var rootConversationId: String?
     public var cwd: String?
     public var workspacePaths: [String]
     public var transcriptPath: String?
@@ -18,6 +19,7 @@ public struct AgyHookInput {
     public init(json: [String: Any]) {
         self.hookEventName = (json["hookEventName"] as? String) ?? ""
         self.conversationId = json["conversationId"] as? String
+        self.rootConversationId = json["rootConversationId"] as? String
         self.cwd = json["cwd"] as? String
         self.workspacePaths = (json["workspacePaths"] as? [String]) ?? []
         self.transcriptPath = json["transcriptPath"] as? String
@@ -35,6 +37,15 @@ public struct AgyHookInput {
             self.toolName = nil
             self.toolArgs = [:]
         }
+    }
+
+    public var isSubagent: Bool {
+        guard let conv = conversationId, !conv.isEmpty,
+            let root = rootConversationId, !root.isEmpty
+        else {
+            return false
+        }
+        return conv != root
     }
 
     public var projectName: String {
@@ -63,6 +74,10 @@ public enum AgyHookProcessor {
         input: AgyHookInput,
         env: [String: String] = ProcessInfo.processInfo.environment
     ) -> IPCRequest? {
+        if input.isSubagent {
+            return nil
+        }
+
         let focus = FocusTarget.fromEnvironment(env, cwd: input.cwd ?? input.workspacePaths.first)
         let project = input.projectName
         let convId = input.conversationId
@@ -145,6 +160,12 @@ public enum AgyHookProcessor {
                 conversationId: convId,
                 focus: focus
             )
+        }
+
+        // When background commands or subagents are still running, agy emits Stop with fullyIdle: false
+        // and emits a final Stop with fullyIdle: true once everything completes.
+        if input.fullyIdle == false {
+            return nil
         }
 
         // Normal completion: inspect latest assistant response for question detection & rich preview.
