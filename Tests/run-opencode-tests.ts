@@ -235,6 +235,58 @@ test("child completions stay quiet but child blockers remain visible", async () 
   await h.cleanup();
 });
 
+const subagentGet = async ({ sessionID }: any) => ({ data: { location: { directory }, parentID: sessionID === "c1" ? "s1" : undefined, time: { busy: 1 } } });
+
+test("parent Done waits for a running subagent, then fires once (captured OpenCode 2.5.1 sequence)", async () => {
+  const h = await harness({ get: subagentGet });
+  await h.emit("session.execution.started");
+  await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+  await h.emit("session.execution.started", { sessionID: "c1" });
+  await h.finish("I started the explore subagent.");
+  assert.deepEqual(actions(), ["working start"]);
+  await h.emit("session.execution.succeeded", { sessionID: "c1" });
+  await h.emit("session.execution.started");
+  await h.finish("The directory has 4 files.");
+  assert.deepEqual(actions(), ["working start", "set done"]);
+  assert.equal(calls.at(-1)!.args.at(-1), "The directory has 4 files.");
+  await h.cleanup();
+});
+
+test("parent Done is announced after a grace period if a finished subagent never wakes it", async () => {
+  const h = await harness({ get: subagentGet });
+  await h.emit("session.execution.started");
+  await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+  await h.emit("session.execution.started", { sessionID: "c1" });
+  await h.finish("I started the explore subagent.");
+  await h.emit("session.execution.interrupted", { sessionID: "c1", reason: "user" });
+  assert.ok(!actions().includes("set done"));
+  await new Promise((resolve) => setTimeout(resolve, 1700));
+  assert.equal(actions().filter((action) => action === "set done").length, 1);
+  assert.equal(actions().at(-1), "set done");
+  await h.cleanup();
+});
+
+test("a subagent that already finished does not hold the parent", async () => {
+  const h = await harness({ get: subagentGet });
+  await h.emit("session.execution.started");
+  await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+  await h.emit("session.execution.started", { sessionID: "c1" });
+  await h.emit("session.execution.succeeded", { sessionID: "c1" });
+  await h.finish("All done.");
+  assert.deepEqual(actions(), ["working start", "set done"]);
+  await h.cleanup();
+});
+
+test("question detail uses the question text, not the generic form title (captured payload)", async () => {
+  const h = await harness();
+  await h.emit("session.execution.started");
+  await h.emit("form.created", { form: { id: "f1", sessionID: "s1", title: "Questions", metadata: { kind: "question" },
+    fields: [{ key: "q0", title: "Choose", description: "A or B?", type: "string" }] } });
+  assert.equal(actions().at(-1), "set question");
+  assert.equal(calls.at(-1)!.args.at(-1), "A or B?");
+  await h.cleanup();
+});
+
 test("new execution invalidates an older asynchronous completion lookup", async () => {
   let complete!: (value: any) => void;
   const h = await harness({ context: () => new Promise((resolve) => { complete = resolve; }) });

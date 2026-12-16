@@ -5,7 +5,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { Plugin } from "@opencode/plugin";
 
 const eventTypes = [
-  "session.execution.started", "session.step.started", "session.retry.scheduled",
+  "session.created", "session.execution.started", "session.step.started", "session.retry.scheduled",
   "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
   "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled",
   "session.deleted", "session.archived", "session.moved",
@@ -38,6 +38,8 @@ type State = {
   delivery?: Promise<void>;
   lastCommand?: string;
   lastWorkingAt: number;
+  held?: boolean;
+  holdTimer?: ReturnType<typeof setTimeout>;
 };
 
 function nonEmpty(value: unknown): value is string {
@@ -67,6 +69,9 @@ export default Plugin.define({
   setup(ctx: Context) {
     const controller = new AbortController();
     const states = new Map<string, State>();
+    // Subagent links. shortcut: one parentOf entry per subagent session until it is deleted, fine for one plugin lifetime.
+    const parentOf = new Map<string, string>();
+    const liveChildren = new Map<string, Set<string>>();
     const cli = process.env.AGENT_STATUS_CLI || join(homedir(), ".local", "bin", "agent-status");
     let heartbeat: ReturnType<typeof setInterval> | undefined;
 
@@ -191,6 +196,43 @@ export default Plugin.define({
       });
     }
 
+    // OpenCode wakes a parent within milliseconds of its last subagent finishing; if it does not, announce Done after a grace period.
+    function release(parentID: string) {
+      const state = states.get(parentID);
+      if (!state?.held || liveChildren.get(parentID)?.size) return;
+      clearTimeout(state.holdTimer);
+      state.holdTimer = setTimeout(() => {
+        if (!state.held || controller.signal.aborted) return;
+        state.held = false;
+        state.running = false;
+        state.outcome = { status: "done", detail: "Turn finished" };
+        state.revision++;
+        schedule(state);
+        syncHeartbeat();
+      }, 1500);
+      state.holdTimer.unref?.();
+    }
+
+    function trackChild(type: string, id: string, data: any) {
+      if (type === "session.created") {
+        if (nonEmpty(data.parentID)) parentOf.set(id, data.parentID);
+        return;
+      }
+      const parent = parentOf.get(id);
+      if (!parent) return;
+      if (type === "session.execution.started" || type === "session.step.started") {
+        const live = liveChildren.get(parent) ?? new Set<string>();
+        live.add(id);
+        liveChildren.set(parent, live);
+        return;
+      }
+      if (!["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.deleted", "session.archived", "session.moved"].includes(type)) return;
+      liveChildren.get(parent)?.delete(id);
+      if (!liveChildren.get(parent)?.size) liveChildren.delete(parent);
+      if (["session.deleted", "session.archived", "session.moved"].includes(type)) parentOf.delete(id);
+      release(parent);
+    }
+
     function handle(event: Event) {
       if (!eventTypes.includes(event?.type as any) || !event.data || (event.location && !matches(event.location))) return;
       const data = event.type === "form.created" ? event.data.form : event.data;
@@ -199,6 +241,8 @@ export default Plugin.define({
       if (["permission.asked", "form.created"].includes(event.type) && !nonEmpty(data.id)) return;
       if (event.type === "permission.asked" && !nonEmpty(data.action)) return;
       if (event.type === "session.step.started" && !nonEmpty(data.assistantMessageID)) return;
+      trackChild(event.type, id, data);
+      if (event.type === "session.created") return;
       const clearing = ["session.execution.interrupted", "session.deleted", "session.archived", "session.moved"].includes(event.type);
       let state = states.get(id);
       if (!state) {
@@ -219,6 +263,8 @@ export default Plugin.define({
       }
       switch (event.type) {
         case "session.execution.started":
+          clearTimeout(state.holdTimer);
+          state.held = false;
           state.running = true;
           state.outcome = undefined;
           state.messageID = undefined;
@@ -235,7 +281,7 @@ export default Plugin.define({
           const status = event.type === "permission.asked" ? "approval" : "question";
           state.pending.set(`${status}:${data.id}`, { status, detail: summary(
             status === "approval" ? nonEmpty(data.message) ? data.message : `Approve ${data.action}`
-              : nonEmpty(data.title) ? data.title : "Waiting for your answer") });
+              : [data.fields?.[0]?.description, data.fields?.[0]?.title, data.title].find(nonEmpty) ?? "Waiting for your answer") });
           break;
         }
         case "permission.replied":
@@ -249,6 +295,15 @@ export default Plugin.define({
           break;
         case "session.execution.succeeded":
         case "session.execution.failed":
+          // A parent that launched a subagent "succeeds" before the real answer; keep Working until the subagent returns.
+          if (event.type.endsWith("succeeded") && liveChildren.get(id)?.size) {
+            state.held = true;
+            state.running = true;
+            state.outcome = undefined;
+            break;
+          }
+          clearTimeout(state.holdTimer);
+          state.held = false;
           state.running = false;
           if (event.type === "session.execution.failed") state.pending.clear();
           state.outcome = event.type.endsWith("failed")
@@ -257,6 +312,8 @@ export default Plugin.define({
           break;
         default:
           if (clearing) {
+            clearTimeout(state.holdTimer);
+            state.held = false;
             state.clear = true;
             state.running = false;
             state.pending.clear();
@@ -282,6 +339,7 @@ export default Plugin.define({
       syncHeartbeat();
       const active = [...states.values()];
       states.clear();
+      for (const state of active) clearTimeout(state.holdTimer);
       await Promise.all(active.map(async (state) => {
         await state.delivery;
         if (!state.outcome || state.pending.size || state.clear) await send(state, ["clear", "--conversation-id", `opencode:${state.id}`]);
