@@ -273,6 +273,8 @@ Auto-discovered local server plugin installed to `~/.config/opencode/plugins/age
 
 All commands use an explicit `opencode:<session ID>` so multiple sessions and Antigravity remain independent. Pending permissions/forms keep their attention light until resolved. Internal child sessions show input blockers but do not ring for routine completion.
 
+**Click-to-focus:** the shared OpenCode server has no terminal environment, so a small TUI part (`tui.ts`, installed beside `index.ts` with `rpc.ts`) reports `TERM_PROGRAM`, `__CFBundleIdentifier`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, and `TMUX_PANE` for each session shown in that terminal. The server plugin attaches them to that session's (and its subagents') CLI calls. Sessions never opened in a TUI (desktop app, `opencode run`) stay unfocusable.
+
 **Limits:** Local server only. The plugin observes events after loading; already-pending input may need a new prompt. OpenCode's shared server does not reliably identify each client's terminal, so the plugin omits inherited terminal/pane focus targets rather than activating an unrelated terminal (see [Click-to-Focus & macOS Permissions](#click-to-focus--macos-permissions)). Missing CLI/app/socket never blocks agent execution.
 
 ### Claude Code

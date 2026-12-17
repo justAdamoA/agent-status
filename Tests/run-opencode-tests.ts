@@ -3,7 +3,8 @@ import childProcess, { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync, symlinkSync, rmSync, readdirSync, realpathSync } from "node:fs";
 import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { dirname, join, resolve } from "node:path";
 import { setImmediate as tick } from "node:timers/promises";
 import { test } from "node:test";
 
@@ -12,6 +13,11 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "@opencode/plugin") {
       return { url: "data:text/javascript,export const Plugin = { define: value => value };", shortCircuit: true };
+    }
+    if (specifier === "@opencode/plugin/tui") return { url: pathToFileURL(resolve("Tests/stubs/opencode-tui.ts")).href, shortCircuit: true };
+    if (specifier === "solid-js") return { url: pathToFileURL(resolve("Tests/stubs/solid-js.ts")).href, shortCircuit: true };
+    if (specifier === "@opencode/plugin/rpc") {
+      return { url: "data:text/javascript,export const Rpc = { define: value => value };", shortCircuit: true };
     }
     return nextResolve(specifier, context);
   },
@@ -41,8 +47,11 @@ async function harness(options: { child?: boolean; get?: () => Promise<any>; con
   let consumed = 0;
   let subscribed: any;
   const messages = new Map<string, any[]>();
+  let handlers: any;
+  let disposed = false;
   const cleanup = await plugin.setup({
     location: { directory },
+    rpc: { register: async (_rpc: any, impl: any) => { handlers = impl; return { dispose: async () => { disposed = true; } }; } },
     session: {
       get: options.get ?? (async () => ({ data: { location: { directory }, parentID: options.child ? "parent" : undefined, time: { busy: 1 } } })),
       context: options.context ?? (async ({ sessionID }: any) => ({ data: messages.get(sessionID) ?? [] })),
@@ -74,7 +83,8 @@ async function harness(options: { child?: boolean; get?: () => Promise<any>; con
     await emit("session.step.started", { sessionID, assistantMessageID: "m1" });
     await emit("session.execution.succeeded", { sessionID });
   }
-  return { emit, finish, cleanup, messages, subscribed };
+  await tick();
+  return { emit, finish, cleanup, messages, subscribed, bind: (input: any) => handlers.bind(input), disposed: () => disposed };
 }
 
 function actions() { return calls.map(({ args }) => args.slice(0, args[0] === "clear" ? 1 : 2).join(" ")); }
@@ -399,6 +409,36 @@ test("snippets are bounded and unsafe terminal metadata is not forwarded", async
   await h.cleanup();
 });
 
+test("terminal env reported by the TUI is forwarded for that session only, sanitized, and dropped with the session", async () => {
+  const h = await harness();
+  const env = { ITERM_SESSION_ID: "w0t1p0:ABC", TMUX_PANE: "%4", TERM_PROGRAM: "bad\nvalue", PATH: "/evil", __CFBundleIdentifier: 5 };
+  assert.deepEqual(await h.bind({ sessionID: "s1", env }), {});
+  await h.bind({ sessionID: "other", env: { TMUX_PANE: "%9" } });
+  await h.emit("session.execution.started");
+  const sent = calls.at(-1)?.options.env;
+  assert.equal(sent.ITERM_SESSION_ID, "w0t1p0:ABC");
+  assert.equal(sent.TMUX_PANE, "%4");
+  assert.equal(sent.TERM_PROGRAM, undefined);
+  assert.equal(sent.__CFBundleIdentifier, undefined);
+  assert.notEqual(sent.PATH, "/evil");
+  await h.emit("session.deleted");
+  await h.emit("session.execution.started");
+  assert.equal(calls.at(-1)?.options.env.ITERM_SESSION_ID, undefined);
+  await h.cleanup();
+  assert.ok(h.disposed(), "RPC registration is disposed on unload");
+});
+
+test("a subagent blocker uses the root session's terminal", async () => {
+  const h = await harness({ get: subagentGet });
+  await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%4" } });
+  await h.emit("session.execution.started");
+  await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+  await h.emit("permission.asked", { sessionID: "c1", id: "p1", action: "bash" });
+  assert.equal(actions().at(-1), "set approval");
+  assert.equal(calls.at(-1)?.options.env.TMUX_PANE, "%4");
+  await h.cleanup();
+});
+
 test("heartbeat refreshes running sessions, stops for blockers, and clears on unload", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 100_000 });
   const h = await harness();
@@ -432,6 +472,98 @@ test("real missing executable never breaks the plugin", async () => {
   else process.env.AGENT_STATUS_CLI = previous;
 });
 
+const tuiPlugin = (await import("../hooks/opencode/tui.ts")).default;
+const solid = await import("./stubs/solid-js.ts");
+const tuiSdk = await import("./stubs/opencode-tui.ts");
+
+function tuiHarness(options: { failures?: number; sessionLocation?: any } = {}) {
+  const binds: { input: any; options: any }[] = [];
+  const listeners: { type: string; handler: (event: any) => void }[] = [];
+  let failures = options.failures ?? 0;
+  let unsubscribed = 0;
+  let slot: any;
+  solid.owner.cleanups.length = 0;
+  const context = {
+    location: { directory },
+    client: { rpc: () => ({ bind: async (input: any, requestOptions: any) => {
+      binds.push({ input, options: requestOptions });
+      if (failures-- > 0) throw new Error("server part not ready");
+      return {};
+    } }) },
+    data: {
+      session: { get: () => options.sessionLocation && { location: options.sessionLocation } },
+      location: { default: () => ({ directory: "/default" }) },
+      on: (type: string, handler: (event: any) => void) => { listeners.push({ type, handler }); return () => { unsubscribed++; }; },
+    },
+    ui: { slot: (config: any) => { slot = config; return () => {}; } },
+  };
+  tuiSdk.setContext(context);
+  tuiPlugin.setup(context);
+  return {
+    binds, listeners, slot,
+    mount: (sessionID: string) => slot.render({ sessionID }),
+    unmount: () => solid.owner.cleanups.forEach((cleanup) => cleanup()),
+    unsubscribed: () => unsubscribed,
+  };
+}
+
+test("TUI part binds the session to this terminal's identity only, using the session's location", async () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { ITERM_SESSION_ID: "w0t3p0:ABC", TERM_PROGRAM: "iTerm.app", SECRET_TOKEN: "do-not-send" });
+  delete process.env.TMUX_PANE;
+  try {
+    const h = tuiHarness({ sessionLocation: { directory: "/project" } });
+    assert.equal(h.slot.append, "session.composer.top");
+    assert.equal(h.mount("s1"), null);
+    await tick();
+    assert.equal(h.binds.length, 1);
+    assert.equal(h.binds[0].input.sessionID, "s1");
+    assert.equal(h.binds[0].input.env.ITERM_SESSION_ID, "w0t3p0:ABC");
+    assert.equal(h.binds[0].input.env.TERM_PROGRAM, "iTerm.app");
+    assert.equal(h.binds[0].input.env.SECRET_TOKEN, undefined);
+    assert.equal(h.binds[0].input.env.TMUX_PANE, undefined);
+    assert.deepEqual(h.binds[0].options.location, { directory: "/project" });
+    h.unmount();
+    const fallback = tuiHarness();
+    fallback.mount("s2");
+    await tick();
+    assert.deepEqual(fallback.binds[0].options.location, { directory });
+    fallback.unmount();
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
+});
+
+test("TUI part re-binds when its own session starts a turn, and stops after unmount", async () => {
+  const h = tuiHarness();
+  h.mount("s1");
+  await tick();
+  assert.deepEqual(h.listeners.map(({ type }) => type), ["session.execution.started"]);
+  h.listeners[0].handler({ data: { sessionID: "other" } });
+  await tick();
+  assert.equal(h.binds.length, 1);
+  h.listeners[0].handler({ data: { sessionID: "s1" } });
+  await tick();
+  assert.equal(h.binds.length, 2);
+  h.unmount();
+  assert.equal(h.unsubscribed(), 1);
+});
+
+test("TUI part retries while the server part loads and gives up after unmount", async () => {
+  const retried = tuiHarness({ failures: 1 });
+  retried.mount("s1");
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  assert.equal(retried.binds.length, 2, "second attempt succeeds");
+  retried.unmount();
+  const abandoned = tuiHarness({ failures: 5 });
+  abandoned.mount("s1");
+  await tick();
+  abandoned.unmount();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  assert.equal(abandoned.binds.length, 1, "no attempts after unmount");
+});
+
 test("installer/remover is isolated, idempotent, backed up, and refuses unmanaged files", () => {
   const home = mkdtempSync(join(realpathSync(tmpdir()), "agent-status-opencode-test-"));
   try {
@@ -453,6 +585,7 @@ test("installer/remover is isolated, idempotent, backed up, and refuses unmanage
     const installed = run();
     assert.equal(installed.status, 0, installed.stderr);
     assert.equal(readFileSync(dest, "utf8"), readFileSync("hooks/opencode/agent-status.ts", "utf8"));
+    for (const name of ["rpc.ts", "tui.ts"]) assert.equal(readFileSync(join(dirname(dest), name), "utf8"), readFileSync(join("hooks/opencode", name), "utf8"));
     assert.match(run().stdout, /already installed/);
     const previous = readFileSync(dest, "utf8").split("\n")[0] + "\n// Previous managed version.\n";
     writeFileSync(dest, previous);
@@ -467,7 +600,7 @@ test("installer/remover is isolated, idempotent, backed up, and refuses unmanage
     assert.equal(linked.status, 1);
     assert.match(linked.stderr, /symlinked plugin path/);
     assert.equal(run("--remove").status, 0);
-    assert.ok(!existsSync(dest));
+    assert.ok(!existsSync(dest) && !existsSync(join(dirname(dest), "rpc.ts")) && !existsSync(join(dirname(dest), "tui.ts")));
     assert.ok(readdirSync(home).some((name) => name.startsWith("agent-status-opencode-backup.")));
     assert.equal(run("--remove").status, 0);
     writeFileSync(dest, "user plugin\n");

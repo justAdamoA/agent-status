@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { Plugin } from "@opencode/plugin";
+import { AgentStatusRpc, terminalKeys } from "./rpc.ts";
 
 const eventTypes = [
   "session.created", "session.execution.started", "session.step.started", "session.retry.scheduled",
@@ -16,6 +17,7 @@ type Session = { parentID?: string; location: Location; subpath?: string; time?:
 type Event = { type: string; location?: Location; data?: any; durable?: { seq: number } };
 type Context = {
   location: Location;
+  rpc?: { register(rpc: unknown, handlers: unknown): Promise<{ dispose(): Promise<void> }> };
   event: { subscribe(options: { types: readonly string[]; signal: AbortSignal }): AsyncIterable<Event> };
   session: {
     get(input: { sessionID: string }, options: { signal: AbortSignal }): Promise<{ data: Session }>;
@@ -74,6 +76,9 @@ export default Plugin.define({
     const liveChildren = new Map<string, Set<string>>();
     const cli = process.env.AGENT_STATUS_CLI || join(homedir(), ".local", "bin", "agent-status");
     let heartbeat: ReturnType<typeof setInterval> | undefined;
+    // Terminal env reported by the TUI per session; the server itself has none (see send).
+    const terminals = new Map<string, Record<string, string>>();
+    let registration: { dispose(): Promise<void> } | undefined;
 
     function matches(location: Location): boolean {
       return nonEmpty(location?.directory) && resolve(location.directory) === resolve(ctx.location.directory)
@@ -97,10 +102,9 @@ export default Plugin.define({
 
     function send(state: State, args: string[]): Promise<boolean> {
       const env = { ...process.env, PWD: state.directory };
-      // A shared OpenCode server does not identify the terminal belonging to this session.
-      for (const key of ["TERM_PROGRAM", "__CFBundleIdentifier", "ITERM_SESSION_ID", "TERM_SESSION_ID", "TMUX_PANE"]) {
-        delete env[key];
-      }
+      // A shared OpenCode server does not identify the terminal belonging to this session; only a TUI-reported one is used.
+      for (const key of terminalKeys) delete env[key];
+      Object.assign(env, terminals.get(rootOf(state.id)));
       return new Promise((resolve) => {
         try {
           execFile(cli, args, { env, cwd: args[0] === "clear" ? homedir() : state.directory, timeout: 1500, maxBuffer: 16_384 }, (error) => {
@@ -110,6 +114,11 @@ export default Plugin.define({
           resolve(false);
         }
       });
+    }
+
+    function rootOf(id: string): string {
+      for (let i = 0; i < 8 && parentOf.has(id); i++) id = parentOf.get(id)!;
+      return id;
     }
 
     function syncHeartbeat() {
@@ -250,6 +259,7 @@ export default Plugin.define({
       if (event.type === "permission.asked" && !nonEmpty(data.action)) return;
       if (event.type === "session.step.started" && !nonEmpty(data.assistantMessageID)) return;
       trackChild(event.type, id, data);
+      if (event.type === "session.deleted") terminals.delete(id);
       if (event.type === "session.created") return;
       const clearing = ["session.execution.interrupted", "session.deleted", "session.archived", "session.moved"].includes(event.type);
       let state = states.get(id);
@@ -332,6 +342,21 @@ export default Plugin.define({
       syncHeartbeat();
     }
 
+    void Promise.resolve(ctx.rpc?.register(AgentStatusRpc, {
+      bind: async (input: any) => {
+        const env: Record<string, string> = {};
+        for (const key of terminalKeys) {
+          const value = input?.env?.[key];
+          if (typeof value === "string" && value.length <= 256 && !/[\u0000-\u001f]/.test(value)) env[key] = value;
+        }
+        if (nonEmpty(input?.sessionID)) terminals.set(input.sessionID, env);
+        return {};
+      },
+    })).then((result) => {
+      if (controller.signal.aborted) void result?.dispose().catch(() => {});
+      else registration = result;
+    }).catch(() => {});
+
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({ types: eventTypes, signal: controller.signal })) handle(event);
@@ -345,6 +370,7 @@ export default Plugin.define({
     async function cleanup() {
       controller.abort();
       syncHeartbeat();
+      void registration?.dispose().catch(() => {});
       const active = [...states.values()];
       states.clear();
       for (const state of active) clearTimeout(state.holdTimer);

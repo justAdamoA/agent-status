@@ -3,8 +3,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/agent-status"
-SOURCE="$ROOT_DIR/hooks/opencode/agent-status.ts"
-DEST="$PLUGIN_DIR/index.ts"
+SOURCE_DIR="$ROOT_DIR/hooks/opencode"
+# source name:installed name (index.ts is the server part, tui.ts the TUI part, rpc.ts their shared contract)
+FILES=(agent-status.ts:index.ts rpc.ts:rpc.ts tui.ts:tui.ts)
 MARKER='// AgentStatus OpenCode V2 plugin. Managed by scripts/install-opencode-plugin.sh.'
 REMOVE=0
 
@@ -31,14 +32,17 @@ while [[ "$path" != / && "$path" != . ]]; do
     fi
     path="$(dirname "$path")"
 done
-if [[ -L "$DEST" || ( -e "$DEST" && ! -f "$DEST" ) ]]; then
-    echo "Refusing non-regular plugin file: $DEST" >&2
-    exit 1
-fi
-if [[ -f "$DEST" && "$(head -n 1 "$DEST")" != "$MARKER" ]]; then
-    echo "Refusing to overwrite/remove an unmanaged plugin: $DEST" >&2
-    exit 1
-fi
+for entry in "${FILES[@]}"; do
+    dest="$PLUGIN_DIR/${entry#*:}"
+    if [[ -L "$dest" || ( -e "$dest" && ! -f "$dest" ) ]]; then
+        echo "Refusing non-regular plugin file: $dest" >&2
+        exit 1
+    fi
+    if [[ -f "$dest" && "$(head -n 1 "$dest")" != "$MARKER" ]]; then
+        echo "Refusing to overwrite/remove an unmanaged plugin: $dest" >&2
+        exit 1
+    fi
+done
 
 if [[ "$REMOVE" -eq 0 ]]; then
     CLI="${AGENT_STATUS_CLI:-$HOME/.local/bin/agent-status}"
@@ -46,31 +50,54 @@ if [[ "$REMOVE" -eq 0 ]]; then
         echo "Existing agent-status CLI not found: $CLI. Install it separately first." >&2
         exit 1
     fi
-    if [[ -f "$DEST" ]] && cmp -s "$SOURCE" "$DEST"; then
-        echo "OpenCode plugin already installed: $DEST"
+    current=1
+    for entry in "${FILES[@]}"; do
+        if ! cmp -s "$SOURCE_DIR/${entry%%:*}" "$PLUGIN_DIR/${entry#*:}" 2>/dev/null; then
+            current=0
+        fi
+    done
+    if [[ "$current" -eq 1 ]]; then
+        echo "OpenCode plugin already installed: $PLUGIN_DIR"
         exit 0
     fi
-elif [[ ! -f "$DEST" ]]; then
-    echo "OpenCode plugin not installed: $DEST"
-    exit 0
+else
+    present=0
+    for entry in "${FILES[@]}"; do
+        if [[ -f "$PLUGIN_DIR/${entry#*:}" ]]; then
+            present=1
+        fi
+    done
+    if [[ "$present" -eq 0 ]]; then
+        echo "OpenCode plugin not installed: $PLUGIN_DIR"
+        exit 0
+    fi
 fi
 
-if [[ -f "$DEST" ]]; then
-    BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agent-status-opencode-backup.XXXXXX")"
-    cp -p "$DEST" "$BACKUP_DIR/index.ts"
-    echo "Previous plugin backed up: $BACKUP_DIR/index.ts"
-fi
+for entry in "${FILES[@]}"; do
+    dest="$PLUGIN_DIR/${entry#*:}"
+    [[ -f "$dest" ]] || continue
+    if [[ -z "${BACKUP_DIR:-}" ]]; then
+        BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agent-status-opencode-backup.XXXXXX")"
+        echo "Previous plugin backed up: $BACKUP_DIR"
+    fi
+    cp -p "$dest" "$BACKUP_DIR/${entry#*:}"
+done
 
 if [[ "$REMOVE" -eq 1 ]]; then
-    rm "$DEST"
-    echo "Removed only OpenCode plugin: $DEST"
+    for entry in "${FILES[@]}"; do
+        rm -f "$PLUGIN_DIR/${entry#*:}"
+    done
+    echo "Removed only OpenCode plugin: $PLUGIN_DIR"
 else
     mkdir -p "$PLUGIN_DIR"
-    TEMP_FILE="$(mktemp "$PLUGIN_DIR/.index.ts.XXXXXX")"
+    TEMP_FILE=""
     trap 'rm -f "$TEMP_FILE"' EXIT
-    cp "$SOURCE" "$TEMP_FILE"
-    chmod 644 "$TEMP_FILE"
-    mv "$TEMP_FILE" "$DEST"
-    echo "Installed only OpenCode plugin: $DEST"
+    for entry in "${FILES[@]}"; do
+        TEMP_FILE="$(mktemp "$PLUGIN_DIR/.install.XXXXXX")"
+        cp "$SOURCE_DIR/${entry%%:*}" "$TEMP_FILE"
+        chmod 644 "$TEMP_FILE"
+        mv "$TEMP_FILE" "$PLUGIN_DIR/${entry#*:}"
+    done
+    echo "Installed only OpenCode plugin: $PLUGIN_DIR"
 fi
 echo "OpenCode watches plugins; use /reload if needed. Antigravity and app binaries were not changed."
