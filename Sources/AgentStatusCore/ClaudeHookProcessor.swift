@@ -12,6 +12,10 @@ public struct ClaudeHookInput {
     public var error: String?
     public var errorDetails: String?
     public var lastAssistantMessage: String?
+    /// `Stop` only: in-flight background tasks (`type` is `shell`, `subagent`, `monitor`, `workflow`, ...).
+    public var backgroundTasks: [[String: Any]]
+    /// `Stop` only: session-scoped scheduled wakeups (`CronCreate`, `ScheduleWakeup`, `/loop`).
+    public var sessionCrons: [[String: Any]]
 
     public init(json: [String: Any]) {
         self.hookEventName = (json["hook_event_name"] as? String) ?? ""
@@ -25,6 +29,17 @@ public struct ClaudeHookInput {
         self.error = json["error"] as? String
         self.errorDetails = json["error_details"] as? String
         self.lastAssistantMessage = json["last_assistant_message"] as? String
+        self.backgroundTasks = (json["background_tasks"] as? [[String: Any]]) ?? []
+        self.sessionCrons = (json["session_crons"] as? [[String: Any]]) ?? []
+    }
+
+    /// True when the session has finite work that will wake Claude up again on its own: a subagent, workflow or
+    /// teammate, or a one-shot scheduled wakeup. Plain `shell` / `monitor` tasks and recurring crons are ignored
+    /// because a dev server, `tail -f` or `/loop` may never finish and would hide Done forever.
+    public var hasPendingFiniteWork: Bool {
+        let finiteTypes: Set<String> = ["subagent", "workflow", "teammate"]
+        if backgroundTasks.contains(where: { finiteTypes.contains(($0["type"] as? String) ?? "") }) { return true }
+        return sessionCrons.contains { ($0["recurring"] as? Bool) == false }
     }
 
     /// Stable project label: `CLAUDE_PROJECT_DIR` (session start directory) wins over the per-event `cwd`,
@@ -135,6 +150,11 @@ public enum ClaudeHookProcessor {
     ) -> IPCRequest {
         let lastReply = nonEmpty(input.lastAssistantMessage)
         let isQuestion = lastReply.map { AgyHookProcessor.textEndsWithQuestion($0) } ?? false
+        // The turn ended but Claude will resume by itself (subagent/workflow/teammate or one-shot wakeup pending):
+        // stay Working instead of flashing Done. A question still needs the user, so it is never held back.
+        if !isQuestion, input.hasPendingFiniteWork {
+            return workingStart(project: project, convId: convId, focus: focus)
+        }
         let status: LightStatus = isQuestion ? .question : .done
         let fallback = isQuestion ? "Waiting for your answer" : "Turn finished"
         let detail = lastReply.flatMap { AgyHookProcessor.summarizeSingleLine($0, maxLength: 140) } ?? fallback

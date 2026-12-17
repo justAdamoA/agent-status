@@ -1314,6 +1314,40 @@ do {
     assertNil(ClaudeHookProcessor.process(payloadData: Data("not json".utf8), env: claudeEnv), "claude invalid JSON")
     assertNil(ClaudeHookProcessor.process(payloadData: Data(), env: claudeEnv), "claude empty stdin")
 
+    // Stop while finite background work is pending stays Working; endless work and questions do not
+    func stop(_ extra: [String: Any]) -> IPCRequest? {
+        var fields: [String: Any] = ["hook_event_name": "Stop", "last_assistant_message": "All done."]
+        fields.merge(extra) { _, new in new }
+        return claude(fields)
+    }
+    assertEqual(stop([:])?.status, .done, "claude Stop without background fields is Done")
+    assertEqual(
+        stop(["background_tasks": [], "session_crons": []])?.status, .done, "claude Stop with empty arrays is Done")
+    for type in ["subagent", "workflow", "teammate"] {
+        let held = stop(["background_tasks": [["id": "t1", "type": type, "status": "running"]]])
+        assertEqual(held?.action, .workingStart, "claude Stop with pending \(type) stays working")
+        assertEqual(held?.conversationId, sid, "claude Stop held back keeps the session id")
+    }
+    assertEqual(
+        stop(["session_crons": [["id": "c1", "schedule": "5 9 * * *", "recurring": false]]])?.action, .workingStart,
+        "claude Stop with one-shot wakeup stays working")
+    assertEqual(
+        stop(["background_tasks": [["id": "t1", "type": "shell", "status": "running", "command": "npm run dev"]]])?
+            .status,
+        .done, "claude Stop with only a shell task is Done")
+    assertEqual(
+        stop(["background_tasks": [["id": "t1", "type": "monitor", "status": "running"]]])?.status, .done,
+        "claude Stop with only a monitor is Done")
+    assertEqual(
+        stop(["session_crons": [["id": "c1", "schedule": "*/5 * * * *", "recurring": true]]])?.status, .done,
+        "claude Stop with only a recurring cron is Done")
+    assertEqual(
+        stop([
+            "last_assistant_message": "Which one do you want?",
+            "background_tasks": [["id": "t1", "type": "subagent", "status": "running"]],
+        ])?.status,
+        .question, "claude Stop question is never held back by pending work")
+
     // Events from inside a subagent carry agent_id but belong to the parent session
     let sub = claude(["hook_event_name": "PermissionRequest", "agent_id": "def456", "tool_name": "Bash"])
     assertEqual(sub?.conversationId, sid, "claude subagent event keeps the parent session")
