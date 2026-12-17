@@ -431,7 +431,7 @@ struct PillView: View {
         .onHover { hovering in
             onHoverWorking(hovering)
         }
-        .padding(8)
+        .padding(12)
         .contextMenu {
             Button("Clear All") { onClearAll() }
             Button("Test All Lights") { onTestAll() }
@@ -738,6 +738,23 @@ struct PillView: View {
         )
 
         return ZStack {
+            // Soft drop shadow locked to the housing shape (interior erased so housing translucency
+            // is unchanged and the pulsing border glow sits cleanly above the shadow).
+            ZStack {
+                shape
+                    .fill(Color.black)
+                    .shadow(
+                        color: Color.black.opacity(isLightTheme ? 0.22 : 0.42),
+                        radius: 5,
+                        x: 0,
+                        y: 2
+                    )
+                shape
+                    .fill(Color.black)
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+
             if showWorking {
                 shape
                     .stroke(
@@ -758,9 +775,9 @@ struct PillView: View {
                             .blur(radius: glowBlur)
                     }
                 }
-                .padding(8)
+                .padding(12)
                 .drawingGroup()
-                .padding(-8)
+                .padding(-12)
             }
 
             shape

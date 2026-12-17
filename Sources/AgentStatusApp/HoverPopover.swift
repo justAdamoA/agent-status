@@ -70,7 +70,7 @@ final class HoverPopoverController {
             ?? NSScreen.main?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let gap: CGFloat = 10
+        let gap: CGFloat = 6
         var originX: CGFloat
         var originY: CGFloat
 
@@ -154,7 +154,7 @@ final class HoverPopoverController {
             ?? NSScreen.main?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let gap: CGFloat = 10
+        let gap: CGFloat = 6
         var originX: CGFloat
         var originY: CGFloat
 

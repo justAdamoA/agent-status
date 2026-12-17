@@ -119,7 +119,10 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // Draw drop shadow in SwiftUI on the housing shape instead of using WindowServer's
+        // alpha-traced window shadow, which creates a dark rim that expands/contracts with
+        // the pulsing working/base border glow.
+        panel.hasShadow = false
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.acceptsMouseMovedEvents = true
