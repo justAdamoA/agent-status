@@ -209,8 +209,16 @@ export default Plugin.define({
         state.revision++;
         schedule(state);
         syncHeartbeat();
+        const parent = parentOf.get(state.id);
+        if (parent) settle(state.id, parent);
       }, 1500);
       state.holdTimer.unref?.();
+    }
+
+    function settle(id: string, parent: string) {
+      liveChildren.get(parent)?.delete(id);
+      if (!liveChildren.get(parent)?.size) liveChildren.delete(parent);
+      release(parent);
     }
 
     function trackChild(type: string, id: string, data: any) {
@@ -227,10 +235,10 @@ export default Plugin.define({
         return;
       }
       if (!["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.deleted", "session.archived", "session.moved"].includes(type)) return;
-      liveChildren.get(parent)?.delete(id);
-      if (!liveChildren.get(parent)?.size) liveChildren.delete(parent);
+      // A subagent that launched its own subagent is held until that one returns (see release).
+      if (type === "session.execution.succeeded" && liveChildren.get(id)?.size) return;
       if (["session.deleted", "session.archived", "session.moved"].includes(type)) parentOf.delete(id);
-      release(parent);
+      settle(id, parent);
     }
 
     function handle(event: Event) {

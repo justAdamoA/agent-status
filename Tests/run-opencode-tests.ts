@@ -266,6 +266,30 @@ test("parent Done is announced after a grace period if a finished subagent never
   await h.cleanup();
 });
 
+const nestedGet = async ({ sessionID }: any) => ({
+  data: { location: { directory }, parentID: { c1: "s1", g1: "c1" }[sessionID as string], time: { busy: 1 } },
+});
+
+test("parent Done waits for a nested subagent (OpenCode 2.6 allows two levels)", async () => {
+  const h = await harness({ get: nestedGet });
+  await h.emit("session.execution.started");
+  await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+  await h.emit("session.execution.started", { sessionID: "c1" });
+  await h.emit("session.created", { sessionID: "g1", parentID: "c1" });
+  await h.emit("session.execution.started", { sessionID: "g1" });
+  await h.finish("I started the explore subagent.");
+  await h.emit("session.execution.succeeded", { sessionID: "c1" });
+  await new Promise((resolve) => setTimeout(resolve, 1700));
+  assert.deepEqual(actions(), ["working start"], "root must stay Working while the grandchild runs");
+  await h.emit("session.execution.succeeded", { sessionID: "g1" });
+  await h.emit("session.execution.started", { sessionID: "c1" });
+  await h.finish("Explored.", "c1");
+  await h.emit("session.execution.started");
+  await h.finish("The directory has 4 files.");
+  assert.deepEqual(actions(), ["working start", "set done"]);
+  await h.cleanup();
+});
+
 test("a subagent that already finished does not hold the parent", async () => {
   const h = await harness({ get: subagentGet });
   await h.emit("session.execution.started");
