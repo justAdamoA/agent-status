@@ -69,7 +69,8 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
 - `.github/workflows/ci.yml` — macOS CI (`swift format lint --strict`, `shellcheck scripts/*.sh`, `./scripts/test.sh --coverage`, `node --test Tests/run-opencode-tests.ts`, `node --test Tests/run-pi-tests.ts`, `python3 Tests/test_claude_hooks.py`, `./scripts/build-app.sh`)
 - `.swift-format`, `Makefile`, `mise.toml` — Formatting config and task runners
 - `assets/` — `AppIcon.png` (2000×2000 RGBA source icon) and README preview screenshots
-- `docs/TODO.md` — Local/gitignored roadmap & planned integrations (plus `docs/IDEAS.md` for brainstorming)
+- `docs/` — Public user documentation (`INSTALL.md`, `INTEGRATIONS.md`, `CONFIGURATION.md`, `ARCHITECTURE.md`)
+- `.agents/docs/` — Local/gitignored roadmap (`TODO.md`), brainstorming (`IDEAS.md`), and integration plans/capture notes
 
 ## IPC & Hook Contracts
 
@@ -100,4 +101,4 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
 
 1. Add a `<Agent>HookProcessor.swift` in `Sources/AgentStatusCore/` (or a lightweight native extension like `hooks/pi/agent-status.ts`) mapping the agent's **current** lifecycle events to `working_start`, `set` (`done`/`failed`/`question`/`approval`), and `clear`.
 2. Wire it into `Sources/agent-status-cli/main.swift` (if CLI hook-based) and add safe idempotent install/remove support to `scripts/install.sh` and `scripts/uninstall.sh`.
-3. Add unit tests in `Tests/run-tests.swift` and update `README.md` and `docs/TODO.md`.
+3. Add unit tests in `Tests/run-tests.swift` and update `README.md`, `docs/INTEGRATIONS.md`, and `.agents/docs/TODO.md`.

@@ -1,0 +1,117 @@
+# Supported Integrations & Limits
+
+[← Back to README](../README.md)
+
+All integrations are strictly **fail-open** — a missing CLI, stopped `AgentStatus.app`, or unavailable socket never blocks or breaks an agent loop.
+
+- [Antigravity (`agy`)](#antigravity-agy)
+- [Claude Code](#claude-code)
+- [OpenAI Codex CLI](#openai-codex-cli)
+- [OpenCode V2](#opencode-v2)
+- [Pi Coding Agent](#pi-coding-agent)
+
+---
+
+## Antigravity (`agy`)
+
+Wired into `~/.gemini/config/hooks.json` (see [hooks/agy-hooks.json](../hooks/agy-hooks.json)) via `agent-status hook agy`:
+
+| Light | `agy` Lifecycle Event |
+| --- | --- |
+| 🟢 **Done** | `Stop` with normal completion (`NO_TOOL_CALL`, etc.) once `fullyIdle` is not `false` |
+| 🔴 **Failed** | `Stop` with `ERROR`, `MAX_INVOCATIONS`, `MAX_TOKEN_BUDGET_EXCEEDED`, or non-empty error |
+| 🔵 **Question** | `PreToolUse` on `ask_question`, or `Stop` (`fullyIdle` not `false`) where the assistant's final line ends with `?` |
+| 🟡 **Approval** | `PreToolUse` on `run_command` with `BypassSandbox: true` *(10s debounce)* or edits outside workspace *(2s debounce)* so fast Always-Allowed calls cancel silently, or artifacts with `RequestFeedback: true` *(immediate)* |
+| 🟠 **Working border** | `PreInvocation` (tracks active sessions by `conversationId`; stays active while background tasks or subagents run, clears on final `Stop`, `ask_question`, or approval) |
+| *(Auto-clear)* | `PreInvocation` (clears old light for that conversation), `PostToolUse` on `ask_question`/approval tools, or `Stop` (`USER_CANCELED`) |
+
+Subagent hooks (`conversationId != rootConversationId`) are ignored so background subagents do not spawn stray lights.
+
+**Limits:** In current `agy` releases, pressing **Esc** to cancel, **denying** an approval prompt, or exiting with `/exit` emits no hook events — so an active 🟠 Working border or 🟡 Approval light stays on until the next turn starts, you clear it manually (`⌘K`), or `Auto-Expire` removes it. Non-interactive `agy -p` runs fire the same hooks and environment as interactive sessions and cannot be filtered out.
+
+---
+
+## Claude Code
+
+Added to `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` by [hooks/install-claude-hooks.py](../hooks/install-claude-hooks.py) (opt-in: `make install ARGS="--claude"` or `make install-claude-hooks`) via `agent-status hook claude`. The installer only adds its own entries next to your existing hooks, keeps a one-time backup (`settings.json.agent-status.bak`), refuses to touch a file that is not valid JSON, and `--dry-run` shows the diff first. Already-running Claude Code sessions may need a restart to pick up new hooks.
+
+| Light | Claude Code Hook Event |
+| --- | --- |
+| 🟠 **Working border** | `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure` (not for interrupted tools), and `Stop` while finite background work (subagent, workflow, teammate, or one-shot wakeup) is pending |
+| 🟡 **Approval** | `PermissionRequest` *(immediate native event; tools auto-approved by your permission mode never fire it)* |
+| 🔵 **Question** | `AskUserQuestion` (via `PermissionRequest`), `Notification` of type `elicitation_dialog`/`agent_needs_input`, or `Stop` where the final line ends with `?` |
+| 🟢 **Done** | `Stop` (when no finite background work is pending) |
+| 🔴 **Failed** | `StopFailure` (API errors, auth failures, rate limits) |
+| *(Auto-clear)* | `Interrupt` (Esc) and `SessionEnd` (`/exit`) clear that session's lights |
+
+Click-to-focus works out of the box: hooks run inside your terminal, so the app, iTerm2 tab/pane, and tmux pane are all captured.
+
+**Limits:** Non-interactive runs (`claude -p` / SDK, `CLAUDE_CODE_ENTRYPOINT=sdk-cli`) are ignored; only sessions you can see show lights. Permission prompts that Claude Code reports only as a `Notification` (for example sandbox network-access prompts) show no 🟡. The *Watch Session Files* fallback still covers Claude Code without hooks and yields automatically once hooks report for a session.
+
+---
+
+## OpenAI Codex CLI
+
+Local interactive Codex CLI and terminal Codex TUI integration, developed against 0.177.4/0.178.0. Hooks in `${CODEX_HOME:-~/.codex}/hooks.json` call `agent-status hook codex`; run `/hooks` inside Codex to review/trust new or changed definitions.
+
+> **Exact iTerm2 tab focus:** Start Codex with `codex --no-daemon`. With plain `codex`, status lights work normally, but exact-tab focus is not reliable because the shared daemon can supply a stale or another tab's ID. Shared-daemon focus is on the roadmap.
+
+| Light | Codex Lifecycle Event |
+| --- | --- |
+| 🟠 **Working border** | `UserPromptSubmit` and current-turn tool/model activity, while no input is pending |
+| 🟡 **Approval** | `PermissionRequest` *(immediate native event)* |
+| 🔵 **Question** | `PreToolUse` for `request_user_input_async`, or a verified final reply ending in `?` |
+| 🟢 **Done** | Current root rollout `task_complete` without an error or unresolved question |
+| 🔴 **Failed** | Current root `task_complete.error`; a failed tool/model attempt alone is not terminal |
+| *(Auto-clear)* | `Interrupt` and `SessionEnd` clear only that session |
+
+A Codex-only coordinator combines hook metadata with a read-only watcher of the registered root transcript. `Stop` supplies final text; it does not fire a second completion alert. Commentary and final-answer messages cannot finish a turn by themselves.
+
+Manage Codex hooks independently without rebuilding/restarting the app:
+
+```bash
+make install-codex-hooks ARGS="--dry-run"
+make install-codex-hooks
+make remove-codex-hooks
+```
+
+**Limits:** Requires a readable local rollout. Non-interactive `codex exec` sessions are ignored. Async question submission returns `accepted` immediately, so that result and unrelated tools cannot clear Question; an exact typed choice resolves only one unambiguously matching pending question. Direct card/free-text answer resolution and child-agent blockers remain unverified. Abrupt terminal close may skip `SessionEnd` (existing Working auto-expiry still applies). Idle transcript watchers stop after 10 minutes without file/hook activity and resume on the next hook. Desktop/IDE/cloud clients need separate verification.
+
+---
+
+## OpenCode V2
+
+Auto-discovered local server plugin installed to `~/.config/opencode/plugins/agent-status/` (see [hooks/opencode/agent-status.ts](../hooks/opencode/agent-status.ts); no `opencode.json(c)` edits or npm dependencies required — run `/reload` if OpenCode is already running, or set `AGENT_STATUS_CLI` to override the CLI path):
+
+| Light | OpenCode V2 Event |
+| --- | --- |
+| 🟠 **Working border** | `session.execution.started` and `session.step.started`; refreshed during long work and held while nested subagents run |
+| 🟡 **Approval** | `permission.asked` (immediate; no guesses for auto-allowed tools) |
+| 🔵 **Question** | `form.created`, or a successful final reply whose last meaningful line ends with `?` |
+| 🟢 **Done** | `session.execution.succeeded` (not intermediate text or individual tool completion) |
+| 🔴 **Failed** | `session.execution.failed` (retries and individual tool errors are not terminal failures) |
+| *(Auto-clear)* | Work resumes, input resolves, or the session is interrupted, deleted, archived, or moved |
+
+All commands use an explicit `opencode:<session ID>` so multiple sessions remain independent. Pending permissions/forms keep their attention light until resolved. Internal child sessions show input blockers without ringing for routine completion.
+
+**Click-to-focus:** OpenCode's shared background server has no terminal environment, so a lightweight TUI companion (`tui.ts`, installed beside `index.ts` and `rpc.ts`) binds each TUI session's `TERM_PROGRAM`, `__CFBundleIdentifier`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, and `TMUX_PANE` to the server plugin (covering the session and its subagents). Sessions never opened in a TUI (desktop app, `opencode run`) remain unfocusable rather than jumping to an unrelated terminal.
+
+**Limits:** Local server only. The plugin observes events after loading; already-pending input may need a new prompt.
+
+---
+
+## Pi Coding Agent
+
+Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](../hooks/pi/agent-status.ts)). Pi runs the extension inside its own process, so the terminal focus environment (`TERM_PROGRAM`, `ITERM_SESSION_ID`, `TMUX_PANE`) reaches the CLI directly. Verified against Pi 1.10.0:
+
+| Light | Pi Extension Event |
+| --- | --- |
+| 🟠 **Working border** | `agent_start` (re-sent on every automatic retry and refreshed every 60 s during a run) |
+| 🟢 **Done** | `agent_settled` after a normal finish |
+| 🔵 **Question** | `agent_settled` when the model's final reply asks you something (see limits) |
+| 🔴 **Failed** | `agent_settled` when the last reply is an `error` (API/auth/connection after Pi's retries) or was cut off by the output-token limit (`length`) |
+| *(Auto-clear)* | Esc / abort, `/quit`, `/new`, `/resume`, `/reload`, Ctrl+C, closing the terminal |
+
+`agent_end` fires once per retry attempt, so only `agent_settled` (Pi's "nothing more will run" signal) sets Done, Question, or Failed. Only interactive sessions report: `pi -p`, JSON, and RPC runs are ignored.
+
+**Limits:** Default Pi never asks for approval and has no built-in question UI, so 🟡 Approval does not apply, and 🔵 Question is a best-effort text check on the final reply (a question mark near the end, or phrases like "tell me which…"). A reply ending with a rhetorical question can show 🔵, and unusual phrasing can show 🟢. Cancelling an automatic retry with Esc shows 🔴 because Pi reports it like the underlying failure. A hard kill skips cleanup until `Auto-Expire`. `tmux`, nested/sub-agent Pi, and third-party approval/question packages are untested.

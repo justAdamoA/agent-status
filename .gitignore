@@ -6,8 +6,8 @@ dist/
 __pycache__/
 *.pyc
 
-# Local notes & brainstorming
-docs/
+# Local notes, plans & agent scratch docs
+.agents/
 
 # macOS & editor files
 .DS_Store
