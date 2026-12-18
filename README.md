@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/justadamoa/agent-status/releases/latest"><img src="https://img.shields.io/github/v/release/justadamoa/agent-status?label=Release&color=0969da" alt="Latest Release" /></a>
-  <a href="https://github.com/justadamoa/agent-status/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/justadamoa/agent-status/ci.yml?label=CI" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/macOS-14%2B%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple&logoColor=white" alt="macOS 14+" />
+  <a href="https://github.com/justadamoa/agent-status/actions/workflows/ci.yml"><img src="https://github.com/justadamoa/agent-status/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Swift-Zero%20Deps-F05138?logo=swift&logoColor=white" alt="Pure Swift, Zero Dependencies" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ea44f.svg" alt="License: MIT" /></a>
 </p>
@@ -43,43 +43,37 @@ Click any lit light, hover row, or notification banner to **clear it and jump st
       <a href="docs/INTEGRATIONS.md#antigravity-agy">
         <img src="assets/logos/antigravity.svg" width="36" height="36" alt="Antigravity" /><br />
         <strong>Antigravity</strong>
-      </a><br />
-      <sub><code>agy</code> · Auto</sub>
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="docs/INTEGRATIONS.md#claude-code">
         <img src="assets/logos/claude.svg" width="36" height="36" alt="Claude Code" /><br />
         <strong>Claude Code</strong>
-      </a><br />
-      <sub>Opt-in / Watcher</sub>
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="docs/INTEGRATIONS.md#openai-codex-cli">
         <img src="assets/logos/codex.svg" width="36" height="36" alt="OpenAI Codex CLI" /><br />
         <strong>Codex CLI</strong>
-      </a><br />
-      <sub>Auto</sub>
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="docs/INTEGRATIONS.md#opencode-v2">
         <img src="assets/logos/opencode.svg" width="36" height="36" alt="OpenCode V2" /><br />
         <strong>OpenCode</strong>
-      </a><br />
-      <sub>Auto</sub>
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="docs/INTEGRATIONS.md#pi-coding-agent">
         <img src="assets/logos/pi.svg" width="36" height="36" alt="Pi Coding Agent" /><br />
         <strong>Pi</strong>
-      </a><br />
-      <sub>Auto</sub>
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="docs/ARCHITECTURE.md#cli-usage">
         <img src="assets/logos/cli.svg" width="36" height="36" alt="Any CLI or Script" /><br />
         <strong>Any CLI</strong>
-      </a><br />
-      <sub><code>agent-status</code></sub>
+      </a>
     </td>
   </tr>
 </table>
