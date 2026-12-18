@@ -6,6 +6,10 @@ run = "./scripts/test.sh"
 description = "Test OpenCode plugin and installer (Node.js 22.18+)"
 run = "node --test Tests/run-opencode-tests.ts"
 
+[tasks."test:pi"]
+description = "Test the Pi extension (Node.js 22.18+)"
+run = "node --test Tests/run-pi-tests.ts"
+
 [tasks."test:agy"]
 description = "Test the Antigravity hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_agy_hooks.py"

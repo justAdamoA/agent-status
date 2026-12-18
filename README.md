@@ -325,13 +325,19 @@ The installer preserves unrelated handlers (including mixed groups), refuses inv
 
 ### Pi Coding Agent
 
-Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](hooks/pi/agent-status.ts)):
+Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](hooks/pi/agent-status.ts)). Pi runs the extension inside its own process, so the focus environment (`TERM_PROGRAM`, `ITERM_SESSION_ID`, `TMUX_PANE`) reaches the CLI. Verified against Pi 1.10.0:
 
 | Light | Pi Extension Event |
 | --- | --- |
-| 🟠 **Working border** | `agent_start` and `turn_start` |
-| 🟢 **Done** / 🔵 **Question** | `agent_end` (skips while `willRetry` is true; checks final assistant line for `?`) |
-| 🔴 **Failed** | `agent_end` when `stopReason` is `"error"` or `"maxTokens"` (`"aborted"` clears the session) |
+| 🟠 **Working border** | `agent_start` (re-sent on every automatic retry and refreshed every 60 s during a run) |
+| 🟢 **Done** | `agent_settled` after a normal finish |
+| 🔵 **Question** | `agent_settled` when the model's final reply asks you something (see limits) |
+| 🔴 **Failed** | `agent_settled` when the last reply is an `error` (API/auth/connection after Pi's retries) or was cut off by the output-token limit (`length`) |
+| Cleared | Esc / abort, `/quit`, `/new`, `/resume`, `/reload`, Ctrl+C, closing the terminal |
+
+`agent_end` fires once per retry attempt, so only `agent_settled` (Pi's "nothing more will run" signal) sets Done, Question or Failed. Only interactive sessions report: `pi -p`, JSON and RPC runs are ignored.
+
+**Limits:** A default Pi never asks for approval and has no built-in question UI, so 🟡 Approval does not apply, and 🔵 Question is a best-effort text check on the final reply (a question mark near the end, or phrases like "tell me which…"). A reply that ends with a rhetorical question can show 🔵, and an unusual phrasing can show 🟢. Cancelling an automatic retry with Esc shows 🔴 because Pi reports it like the underlying failure. A hard kill skips cleanup, so the light stays until `Auto-Expire`. tmux, nested/sub-agent Pi, and third-party approval/question packages are untested.
 
 ## Roadmap
 
@@ -355,6 +361,9 @@ make test-opencode  # or: mise run test:opencode
 
 # Claude Code hook installer tests (Python 3 standard library; temp directories only)
 make test-claude    # or: mise run test:claude
+
+# Pi extension tests (Node.js 22.18+; replays real captured Pi event sequences)
+make test-pi        # or: mise run test:pi
 
 # Format & lint Swift code (uses built-in Swift 6 `swift format` + .swift-format)
 make format         # or: mise run format

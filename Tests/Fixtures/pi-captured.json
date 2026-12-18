@@ -1,0 +1,723 @@
+{
+ "capturedWith": "Pi 1.10.0, 2026-12-17, macOS, iTerm2 3.7.10, pure Pi (no packages)",
+ "note": "Real Pi 1.10.0 final replies and event sequences captured 2026-12-17 (pure Pi, iTerm2). Replies trimmed to their last ~1500 chars. See docs/PI-CAPTURE-FINDINGS.md (local).",
+ "replies": [
+  {
+   "text": "The sky appears blue because air scatters short wavelengths of sunlight more than long ones. At sunset, it glows orange and red as light travels through more of the atmosphere.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "`hello.txt` contains `hi`.\n\n`ls` listed `hello.txt` even though I hadn't created it yet. I ran `ls` and the write at the same time, so either the file was already there or the write finished first. I can't tell which from the output.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "I need a few details before I set anything up. The current directory only has `hello.txt`, so there's no app here to build on.\n\n1. **App location and stack:** Where is the app, and what is it built with (for example Node/Express, Next.js, Django, Rails)?\n2. **Auth method:** Do you want username/password, OAuth/social login (Google, GitHub), magic links, JWT, or sessions?\n3. **User storage:** Which database or user store should it use?\n4. **Build or integrate:** Should I write the auth myself or use a library or service (Passport, NextAuth, Auth0, Clerk, Firebase)?\n5. **Extras:** Do you need password reset, email verification, roles, or MFA?\n\nIf you'd like me to choose, tell me the stack. I'll then propose a sensible default and implement it.",
+   "expected": "question",
+   "knownLimitation": null
+  },
+  {
+   "text": "I didn't rename anything, because there's no config file here. The directory has only `hello.txt`, and a search for names containing \"config\" found nothing.\n\n- Which file do you want renamed, and where is it?\n- What should the new name be?\n\nIf the config file is in another directory, send me the path. If other files, such as imports or scripts, refer to it by name, I can update those references too.",
+   "expected": "question",
+   "knownLimitation": null
+  },
+  {
+   "text": "Before I start, I need to know:\n\n1. **Project:** Where is it located, and what language and framework does it use? The current directory only has `hello.txt`.\n2. **Database type:** Do you want relational (PostgreSQL, MySQL, SQLite) or NoSQL (MongoDB, Redis, DynamoDB)? If you're unsure, I can recommend one.\n3. **Hosting:** Should it run locally, in Docker, or on a managed service (Supabase, RDS, PlanetScale, Atlas)?\n4. **Data model:** What data will it store? A rough list of entities and how they relate is enough.\n5. **Data access:** Do you want an ORM or query builder (Prisma, SQLAlchemy, Drizzle, TypeORM, ActiveRecord), or raw SQL or a driver?\n6. **Migrations and seeding:** Do you need a migration setup and seed data?\n7. **Existing data:** Is there data or a schema to import, or are you starting fresh?\n8. **Environments:** Do you need separate dev, test, and production configurations? Where should credentials live (`.env`, a secrets manager)?\n9. **Constraints:** Are there version requirements, performance or scale needs, or things to avoid?\n\nI'll wait for your answers before I do anything.",
+   "expected": "question",
+   "knownLimitation": null
+  },
+  {
+   "text": "Before I create anything, I need two answers:\n\n1. **Folder name:** What should the project be called?\n2. **Language:** Which language should it use (for example Python, JavaScript/TypeScript, Go, Rust, Java)?\n\nI'll wait for your reply before I touch anything.",
+   "expected": "question",
+   "knownLimitation": null
+  },
+  {
+   "text": "A mutex (mutual exclusion lock) is a synchronization primitive that lets only one thread or process at a time access a shared resource or critical section of code. A thread must acquire the mutex before entering the section and release it afterward, and any other thread that tries to acquire it in the meantime blocks until it's available. This prevents race conditions and data corruption, but misuse can cause problems such as deadlocks or reduced performance from contention.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "I created `/private/tmp/pi-capture/work/notes.txt` containing `todo`. I'm done.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "\n| | TCP | UDP |\n|---|---|---|\n| **Connection** | Connection-oriented (three-way handshake) | Connectionless |\n| **Reliability** | Guarantees delivery with acknowledgments and retransmission | No guarantees, so packets may be lost or duplicated |\n| **Ordering** | Delivers data in order | No ordering |\n| **Flow and congestion control** | Yes | No |\n| **Overhead** | Higher (bigger headers, state tracking) | Lower (8-byte header) |\n| **Speed/latency** | Slower, higher latency | Faster, lower latency |\n| **Typical uses** | Web (HTTP/HTTPS), email, file transfer, SSH | DNS, video/voice calls, online games, streaming |\n\n**In short:** TCP is like registered mail. It's slower, but it confirms delivery and keeps order. UDP is like dropping postcards in a mailbox. It's fast and lightweight, but some may not arrive.\n\n## FAQ\n\n**Q: Is UDP always faster than TCP?**\nA: Not always. UDP has less overhead and no waiting for retransmissions, so it usually has lower latency. But raw throughput depends on the network and the application. If an application needs reliability and has to build it on top of UDP, it may lose that advantage.\n\n**Q: Can UDP be reliable?**\nA: Yes, but the application or a higher-level protocol has to provide the reliability. QUIC, which HTTP/3 uses, runs over UDP and adds its own retransmission, ordering, and congestion control. This gives the benefits of both approaches.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "The tide pulls silver threads across the sand,\nAnd gulls write secrets on the salted air.\nThe waves return to kiss the patient land,\nWho could ever leave a love so deep and fair?",
+   "expected": "done",
+   "knownLimitation": "rhetorical question at end of poem; indistinguishable from a real question"
+  },
+  {
+   "text": "`git rebase` moves or replays a series of commits onto a different base commit. Git finds the commits on your current branch that aren't on the target branch. It sets them aside temporarily, moves your branch to the target's tip, and reapplies your commits one by one on top. The reapplied commits are new, with new hashes, even though their changes are the same.\n\n**Common uses:**\n- **Updating a feature branch:** `git rebase main` puts your work on top of the latest `main`. The result is a linear history with no merge commit.\n- **Cleaning up history:** `git rebase -i HEAD~5` opens an interactive mode. There you can squash, reorder, edit, drop, or reword commits before sharing them.\n\n**Rebase vs. merge:** A merge keeps history as it happened and adds a merge commit. A rebase rewrites history to look as if you had started from the newer base.\n\n**Caution:** Don't rebase commits that others have already pulled, such as shared branches. Because rebasing rewrites history, it can cause conflicts and confusion for collaborators. If you rebase your own branch after pushing it, you'll need `git push --force-with-lease`. If conflicts come up mid-rebase, fix them, then run `git add` and `git rebase --continue`. You can also run `git rebase --abort` to go back to where you started.\n\nIf you'd like, I can walk through an example, help with a tricky rebase, or compare rebase and merge for your workflow. Just ask.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "**Fun fact:** The root of DNS has only 13 logical root server addresses, named A through M. Each one is really a cluster of hundreds of servers spread around the world. They use anycast routing, so your query reaches the nearest instance. That's how a small set of addresses can serve the whole internet.\n\nI can't type into the interface or press Enter. I took your message as the request to add a fun fact, so I wrote it here.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "**Fun fact:** The first DNS was created in 1983 by Paul Mockapetris. Before that, every computer on the early internet got its name-to-address mappings from a single file, HOSTS.TXT. Stanford Research Institute maintained that file, and everyone downloaded it. DNS replaced it when the file grew too big and changed too often to manage.\n\nI can't type into the interface or press Enter. I took your message as the request to add a fun fact, so I wrote it here.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "\n**Cache-Control Directives**\n\n- **no-store**: don't store the response at all. Use it for sensitive data.\n- **no-cache**: store it, but revalidate before every reuse. This is a common source of confusion, because the name suggests the opposite.\n- **private**: only private caches may store it.\n- **public**: shared caches may store it, even when it would normally be excluded.\n- **must-revalidate**: once stale, the response must not be used without successful validation.\n- **immutable**: the content will never change during its freshness lifetime, so the browser skips revalidation even on reload.\n\n**The Vary Header**\n\nThe same URL can yield different responses depending on request headers, such as **Accept-Encoding** or **Accept-Language**. **Vary** tells caches which request headers they must match before reusing a stored response.\n\n**Practical Strategy**\n\nA common pattern is to give static assets fingerprinted filenames, such as app.3f9a1c.js, and serve them with a very long max-age plus immutable. When the file changes, so does its URL, which bypasses the old cached copy. HTML documents, by contrast, usually get short lifetimes or no-cache with ETags, so users see updates quickly.\n\n**Why It Matters**\n\nWell-tuned caching makes pages load faster, reduces infrastructure costs, and softens traffic spikes. Poor configuration, however, can serve stale content or leak private data. Knowing these headers is key to getting the benefits safely.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "HTTP caching lets browsers, proxies, and CDNs reuse stored responses, using headers like Cache-Control, ETag, and Vary to decide how long a copy stays fresh, when to revalidate it with the server, and who may store it, which makes sites faster and cheaper to run.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "HTTP caching stores copies of responses so they can be reused while fresh and cheaply revalidated when stale, with headers like Cache-Control, ETag, and Vary telling caches how long to keep them, when to check with the server, and which requests they match.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "The 10,000-word document doesn't exist yet. I only created the empty directory `/private/tmp/pi-capture/work/http-caching`, so there's nothing new to summarize. The topic is the same, so here is the one-sentence summary:\n\nHTTP caching stores copies of responses so they can be reused while fresh and cheaply revalidated when stale, and headers like Cache-Control, ETag, and Vary tell caches how long to keep them, when to check with the server, and which requests they match.\n\nI can write the full 10,000-word version to that directory if you want it.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "While the agent is running, you can type into the editor and send two kinds of message:\n\n- **Enter** sends a *steering* message. Pi delivers it after the current assistant turn finishes its tool calls, before the next LLM call. Use it to redirect the agent mid-task.\n- **Alt+Enter** (**Ctrl+Q** on Windows/WSL) queues a *follow-up* message. Pi delivers it only after the agent has finished all its pending work.\n\nTo pull queued messages back into the editor, press **Alt+Up** (**Alt+Q** on Windows/WSL). Aborting a run also returns queued messages to the editor.\n\nThis is also what your earlier \"press Enter (not Alt+Enter)\" instruction was about: Enter steers, and Alt+Enter queues a follow-up.\n\nYou can rebind these keys with the `app.message.followUp` and `app.message.dequeue` ids. The details are in `docs/keybindings.md` and `docs/how-pi-works.md`, under the pi docs directory.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "HTTP caching reuses stored responses while they're fresh and revalidates them cheaply when stale, which makes sites faster and lighter on servers.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "HTTP caching stores response copies and reuses them while they're fresh (set by `Cache-Control` lifetimes), then cheaply revalidates stale ones with validators like `ETag` and `Last-Modified`. This speeds up delivery and cuts bandwidth, while directives like `private`, `no-store`, and `Vary` keep the cached content correct and secure.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "ok",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "I created `/private/tmp/pi-capture/work/fib.py` and ran it. It prints the first 10 Fibonacci numbers, one per line: 0, 1, 1, 2, 3, 5, 8, 13, 21, 34.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "I added a `--count` argument to `fib.py`. It defaults to 10, so running the script with no arguments behaves as before. I ran `--count 5`, which printed 0, 1, 1, 2, 3. I also ran it with no arguments, and that printed 10 lines.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "I refactored `fib.py` to use a generator. `fib()` now yields Fibonacci numbers indefinitely. `main()` takes the first `--count` of them with `itertools.islice` and prints each one. I also added an `if __name__ == \"__main__\"` guard.\n\nI ran it again to check. `--count 5` printed 0, 1, 1, 2, 3, and the default run printed 10 lines.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "Iteration, which is what `fib.py` already uses.\n\n- **Performance:** Naive recursion is exponential, O(2ⁿ). Iteration is linear and uses constant memory.\n- **Limits:** Recursion hits Python's recursion limit (about 1000 frames) for large `--count` values. Python also doesn't optimize tail calls.\n- **Fit with the generator:** The generator yields numbers lazily and in order. Recursion would need memoization or extra bookkeeping to match that.\n\nRecursion only makes sense as a teaching example. Even then, a memoized version (`functools.lru_cache`) is better than the naive one.",
+   "expected": "done",
+   "knownLimitation": null
+  },
+  {
+   "text": "Which test framework do you want for `fib.py`?\n\n- **pytest**: concise plain-`assert` tests and parametrization. It's a third-party install.\n- **unittest**: part of the standard library, so there's nothing to install. The tests are more verbose.\n\nI'd suggest pytest if it's already installed or you don't mind adding it. Otherwise unittest is the zero-dependency option. Tell me which one and I'll write the tests.",
+   "expected": "question",
+   "knownLimitation": null
+  }
+ ],
+ "sequences": {
+  "normalPrompt": [
+   {
+    "ev": "input",
+    "t": 12072,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 12084
+   },
+   {
+    "ev": "turn_end",
+    "t": 14098,
+    "outcome": "completed"
+   },
+   {
+    "ev": "agent_end",
+    "t": 14106,
+    "stopReason": "stop",
+    "errorMessage": null,
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 14114
+   },
+   {
+    "ev": "agent_settled",
+    "t": 14119,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "multiTurnTools": [
+   {
+    "ev": "input",
+    "t": 64768,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 64779
+   },
+   {
+    "ev": "turn_end",
+    "t": 65936,
+    "outcome": "completed"
+   },
+   {
+    "ev": "turn_end",
+    "t": 68056,
+    "outcome": "completed"
+   },
+   {
+    "ev": "turn_end",
+    "t": 69214,
+    "outcome": "completed"
+   },
+   {
+    "ev": "agent_end",
+    "t": 69220,
+    "stopReason": "stop",
+    "errorMessage": null,
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 69225
+   },
+   {
+    "ev": "agent_settled",
+    "t": 69229,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "escWhileStreaming": [
+   {
+    "ev": "input",
+    "t": 383667,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 383674
+   },
+   {
+    "ev": "turn_end",
+    "t": 385986,
+    "outcome": "aborted"
+   },
+   {
+    "ev": "agent_end",
+    "t": 385988,
+    "stopReason": "aborted",
+    "errorMessage": "Operation aborted",
+    "idle": false
+   },
+   {
+    "ev": "agent_settled",
+    "t": 385990,
+    "aborted": true,
+    "idle": true
+   }
+  ],
+  "escWhileTool": [
+   {
+    "ev": "input",
+    "t": 410043,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 410049
+   },
+   {
+    "ev": "turn_end",
+    "t": 415398,
+    "outcome": "completed"
+   },
+   {
+    "ev": "turn_end",
+    "t": 415410,
+    "outcome": "aborted"
+   },
+   {
+    "ev": "agent_end",
+    "t": 415412,
+    "stopReason": "aborted",
+    "errorMessage": "Operation aborted",
+    "idle": false
+   },
+   {
+    "ev": "agent_settled",
+    "t": 415414,
+    "aborted": true,
+    "idle": true
+   }
+  ],
+  "retryExhausted": [
+   {
+    "ev": "input",
+    "t": 7180,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 7202
+   },
+   {
+    "ev": "turn_end",
+    "t": 7264,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 7266,
+    "stopReason": "error",
+    "errorMessage": "Connection error.: bad port",
+    "idle": false
+   },
+   {
+    "ev": "agent_start",
+    "t": 9274
+   },
+   {
+    "ev": "turn_end",
+    "t": 9312,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 9318,
+    "stopReason": "error",
+    "errorMessage": "Connection error.: bad port",
+    "idle": false
+   },
+   {
+    "ev": "agent_start",
+    "t": 13332
+   },
+   {
+    "ev": "turn_end",
+    "t": 13369,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 13374,
+    "stopReason": "error",
+    "errorMessage": "Connection error.: bad port",
+    "idle": false
+   },
+   {
+    "ev": "agent_start",
+    "t": 21386
+   },
+   {
+    "ev": "turn_end",
+    "t": 21430,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 21436,
+    "stopReason": "error",
+    "errorMessage": "Connection error.: bad port",
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 21443
+   },
+   {
+    "ev": "agent_settled",
+    "t": 21448,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "escDuringRetryBackoff": [
+   {
+    "ev": "input",
+    "t": 63091,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 63101
+   },
+   {
+    "ev": "turn_end",
+    "t": 63149,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 63155,
+    "stopReason": "error",
+    "errorMessage": "Connection error.: bad port",
+    "idle": false
+   },
+   {
+    "ev": "agent_start",
+    "t": 65166
+   },
+   {
+    "ev": "turn_end",
+    "t": 65210,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 65216,
+    "stopReason": "error",
+    "errorMessage": "Connection error.: bad port",
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 65776
+   },
+   {
+    "ev": "agent_settled",
+    "t": 65784,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "authError401": [
+   {
+    "ev": "input",
+    "t": 11,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 16
+   },
+   {
+    "ev": "turn_end",
+    "t": 66,
+    "outcome": "error"
+   },
+   {
+    "ev": "agent_end",
+    "t": 68,
+    "stopReason": "error",
+    "errorMessage": "401 {\"error\":{\"code\":\"INVALID_API_KEY\",\"message\":\"The API ke",
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 72
+   },
+   {
+    "ev": "agent_settled",
+    "t": 74,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "steerWhileStreaming": [
+   {
+    "ev": "input",
+    "t": 15838,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 15860
+   },
+   {
+    "ev": "input",
+    "t": 17687,
+    "streamingBehavior": "steer"
+   },
+   {
+    "ev": "turn_end",
+    "t": 24025,
+    "outcome": "completed"
+   },
+   {
+    "ev": "turn_end",
+    "t": 26797,
+    "outcome": "completed"
+   },
+   {
+    "ev": "agent_end",
+    "t": 26804,
+    "stopReason": "stop",
+    "errorMessage": null,
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 26812
+   },
+   {
+    "ev": "agent_settled",
+    "t": 26820,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "followUpWhileStreaming": [
+   {
+    "ev": "input",
+    "t": 12929,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 12944
+   },
+   {
+    "ev": "input",
+    "t": 14048,
+    "streamingBehavior": "followUp"
+   },
+   {
+    "ev": "turn_end",
+    "t": 25500,
+    "outcome": "completed"
+   },
+   {
+    "ev": "turn_end",
+    "t": 26927,
+    "outcome": "completed"
+   },
+   {
+    "ev": "agent_end",
+    "t": 26935,
+    "stopReason": "stop",
+    "errorMessage": null,
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 26942
+   },
+   {
+    "ev": "agent_settled",
+    "t": 26951,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "closeTabWhileWorking": [
+   {
+    "ev": "input",
+    "t": 12897,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 12915
+   },
+   {
+    "ev": "turn_end",
+    "t": 19803,
+    "outcome": "aborted"
+   },
+   {
+    "ev": "agent_end",
+    "t": 19811,
+    "stopReason": "aborted",
+    "errorMessage": "Operation aborted",
+    "idle": false
+   },
+   {
+    "ev": "agent_settled",
+    "t": 19818,
+    "aborted": true,
+    "idle": true
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 19824,
+    "reason": "quit"
+   },
+   {
+    "ev": "process_exit",
+    "t": 19886
+   }
+  ],
+  "newThenResume": [
+   {
+    "ev": "session_before_switch",
+    "t": 71118,
+    "reason": "new"
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 71122,
+    "reason": "new"
+   },
+   {
+    "ev": "session_start",
+    "t": 71164,
+    "reason": "new"
+   },
+   {
+    "ev": "input",
+    "t": 72641,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 72658
+   },
+   {
+    "ev": "turn_end",
+    "t": 73217,
+    "outcome": "completed"
+   },
+   {
+    "ev": "agent_end",
+    "t": 73223,
+    "stopReason": "stop",
+    "errorMessage": null,
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 73228
+   },
+   {
+    "ev": "agent_settled",
+    "t": 73234,
+    "aborted": false,
+    "idle": true
+   },
+   {
+    "ev": "session_before_switch",
+    "t": 87874,
+    "reason": "resume"
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 87888,
+    "reason": "resume"
+   },
+   {
+    "ev": "session_start",
+    "t": 87927,
+    "reason": "resume"
+   },
+   {
+    "ev": "input",
+    "t": 90707,
+    "streamingBehavior": null
+   },
+   {
+    "ev": "agent_start",
+    "t": 90726
+   },
+   {
+    "ev": "turn_end",
+    "t": 91341,
+    "outcome": "completed"
+   },
+   {
+    "ev": "agent_end",
+    "t": 91346,
+    "stopReason": "stop",
+    "errorMessage": null,
+    "idle": false
+   },
+   {
+    "ev": "agent_before_settle",
+    "t": 91351
+   },
+   {
+    "ev": "agent_settled",
+    "t": 91354,
+    "aborted": false,
+    "idle": true
+   }
+  ],
+  "closeTabWhileIdle_TAIL": [
+   {
+    "ev": "agent_before_settle",
+    "t": 3760
+   },
+   {
+    "ev": "agent_settled",
+    "t": 3765,
+    "aborted": false,
+    "idle": true
+   },
+   {
+    "ev": "process_exit",
+    "t": 10395
+   }
+  ],
+  "quitCommand_TAIL": [
+   {
+    "ev": "agent_settled",
+    "t": 68253,
+    "aborted": false,
+    "idle": true
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 104638,
+    "reason": "quit"
+   },
+   {
+    "ev": "process_exit",
+    "t": 104643
+   }
+  ],
+  "reload": [
+   {
+    "ev": "session_start",
+    "t": 88,
+    "reason": "startup"
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 165927,
+    "reason": "reload"
+   },
+   {
+    "ev": "session_start",
+    "t": 12,
+    "reason": "reload"
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 21765,
+    "reason": "reload"
+   },
+   {
+    "ev": "session_start",
+    "t": 12,
+    "reason": "reload"
+   },
+   {
+    "ev": "session_shutdown",
+    "t": 228695,
+    "reason": "quit"
+   }
+  ]
+ }
+}

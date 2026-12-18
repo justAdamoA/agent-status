@@ -2,6 +2,7 @@
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
 .PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
 .PHONY: test-codex install-codex-hooks remove-codex-hooks
+.PHONY: test-pi
 
 help:
 	@echo "Available targets:"
@@ -11,6 +12,7 @@ help:
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
 	@echo "  make test-agy          Test the Antigravity hook installer (Python 3, temp dirs only)"
 	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
+	@echo "  make test-pi           Test the Pi extension (Node.js 22.18+)"
 	@echo "  make test-codex        Test the Codex hook installer (Python 3, temp dirs only)"
 	@echo "  make install-codex-hooks    Manage only Codex hooks (ARGS=--dry-run to preview)"
 	@echo "  make remove-codex-hooks     Remove only AgentStatus Codex handlers"
@@ -33,6 +35,9 @@ test:
 
 test-opencode:
 	node --test Tests/run-opencode-tests.ts
+
+test-pi:
+	node --test Tests/run-pi-tests.ts
 
 install-opencode-plugin:
 	bash ./scripts/install-opencode-plugin.sh
