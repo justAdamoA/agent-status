@@ -9,13 +9,31 @@
 
 ## Quick Install
 
+### One-line install (recommended)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash
+```
+
+Pass any installer flags after `--`:
+
+```bash
+# Install app + CLI only (skip all hooks)
+curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash -s -- --no-hooks
+
+# Install from main instead of the latest release tag
+curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash -s -- --ref main
+```
+
+### Or install from a local git clone
+
 ```bash
 git clone https://github.com/justadamoa/agent-status.git
 cd agent-status
 make install   # or: mise run install
 ```
 
-This compiles native release binaries, installs:
+Both flows compile native release binaries locally (avoiding macOS Gatekeeper quarantine warnings) and install:
 
 - `~/Applications/AgentStatus.app`
 - `~/.local/bin/agent-status`
@@ -26,9 +44,23 @@ This compiles native release binaries, installs:
   - **Pi** — `~/.pi/agent/extensions/agent-status.ts` *(if `~/.pi` exists)*
   - **Claude Code** — `~/.claude/settings.json` *(if `~/.claude` or `$CLAUDE_CONFIG_DIR` exists)*
 
-Claude Code's hooks live in your own `settings.json`, so the installer only merges its own entries, keeps a one-time backup, and never touches an invalid JSON file (it warns and the rest of the install continues). Preview with `make install-claude-hooks ARGS="--dry-run"` or undo with `make remove-claude-hooks` (see below).
+Claude Code's hooks live in your own `settings.json`, so the installer only merges its own entries, keeps a one-time backup, and never touches an invalid JSON file (it warns and the rest of the install continues). Remove just Claude hooks anytime with `agent-status uninstall --claude`, or preview from a local clone with `make install-claude-hooks ARGS="--dry-run"`.
 
-Finally, `make install` launches `AgentStatus.app`.
+Finally, `install.sh` / `make install` launches `AgentStatus.app`.
+
+## Updating
+
+Update an existing installation to the latest GitHub Release anytime:
+
+```bash
+agent-status update              # Download latest release, rebuild, reinstall, and relaunch
+agent-status update --check      # Check for a newer version without installing
+agent-status update --force      # Reinstall even if already on the latest version
+agent-status update --ref main   # Install the latest commit on main
+agent-status version             # Print installed version
+```
+
+`agent-status update` also accepts `--no-hooks`, `--all-hooks`, `--no-launch`, and per-agent flags (`--agy`, `--codex`, `--pi`, `--opencode`, `--claude`).
 
 ## Choosing What to Install
 
@@ -69,10 +101,16 @@ Other flags:
 
 ## Uninstall
 
+Works directly from the CLI (offline, no git clone needed):
+
 ```bash
-make uninstall         # or: mise run uninstall       (remove app, CLI, LaunchAgent, and all managed hooks/plugins)
-make uninstall-purge   # or: mise run uninstall:purge (also delete saved preferences)
+agent-status uninstall               # Remove app, CLI, LaunchAgent, and all managed hooks/plugins
+agent-status uninstall --purge-prefs # Also delete saved preferences
+agent-status uninstall --hooks-only  # Remove all hooks/plugins, keep the app and CLI
+agent-status uninstall --claude      # Remove only Claude Code hooks (also: --codex, --agy, --opencode, --pi)
 ```
+
+From a local git clone, `make uninstall` / `make uninstall-purge` (or `mise run uninstall`) invoke the same script.
 
 ## Click-to-Focus & macOS Permissions
 

@@ -15,6 +15,28 @@ TARGET="${ARCH}-apple-macosx14.0"
 
 mkdir -p "$BUILD_DIR" "$CACHE_DIR" "$DIST_DIR"
 
+APP_VERSION="${AGENT_STATUS_VERSION:-}"
+if [ -z "$APP_VERSION" ]; then
+    RAW_TAG="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || true)"
+    APP_VERSION="${RAW_TAG#v}"
+fi
+APP_VERSION="${APP_VERSION:-0.1.0}"
+
+cat > "$BUILD_DIR/cli-Info.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.justadamoa.agent-status.cli</string>
+    <key>CFBundleName</key>
+    <string>agent-status</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$APP_VERSION</string>
+</dict>
+</plist>
+EOF
+
 echo "1/3 Compiling AgentStatusCore ($TARGET)..."
 swiftc \
     -module-cache-path "$CACHE_DIR" \
@@ -39,6 +61,7 @@ swiftc \
     -I "$BUILD_DIR" \
     -L "$BUILD_DIR" \
     -lAgentStatusCore \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$BUILD_DIR/cli-Info.plist" \
     -o "$DIST_DIR/agent-status" \
     "$ROOT_DIR"/Sources/agent-status-cli/main.swift
 
@@ -66,12 +89,12 @@ chmod +x "$MACOS_DIR/AgentStatus" "$DIST_DIR/agent-status"
 echo "Generating AppIcon.icns..."
 swift -module-cache-path "$CACHE_DIR" "$ROOT_DIR/scripts/generate-icon.swift" "$ROOT_DIR/assets/AppIcon.png" "$RESOURCES_DIR/AppIcon.icns"
 
-APP_VERSION="${AGENT_STATUS_VERSION:-}"
-if [ -z "$APP_VERSION" ]; then
-    RAW_TAG="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || true)"
-    APP_VERSION="${RAW_TAG#v}"
-fi
-APP_VERSION="${APP_VERSION:-0.1.0}"
+# Bundle uninstall & hook-removal support scripts so `agent-status uninstall` works offline without a repo clone
+SUPPORT_DIR="$RESOURCES_DIR/support"
+mkdir -p "$SUPPORT_DIR/scripts" "$SUPPORT_DIR/hooks"
+cp "$ROOT_DIR/scripts/uninstall.sh" "$ROOT_DIR/scripts/install-opencode-plugin.sh" "$SUPPORT_DIR/scripts/"
+chmod +x "$SUPPORT_DIR/scripts/uninstall.sh" "$SUPPORT_DIR/scripts/install-opencode-plugin.sh"
+cp "$ROOT_DIR/hooks/install-agy-hooks.py" "$ROOT_DIR/hooks/install-codex-hooks.py" "$ROOT_DIR/hooks/install-claude-hooks.py" "$SUPPORT_DIR/hooks/"
 
 cat > "$CONTENTS_DIR/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>

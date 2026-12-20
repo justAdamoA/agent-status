@@ -75,10 +75,11 @@ if [[ "$SKIP_BUILD" != "yes" || ! -d "$ROOT_DIR/dist/AgentStatus.app" || ! -x "$
     "$ROOT_DIR/scripts/build-app.sh"
 fi
 
-# 3. Install CLI to ~/.local/bin/agent-status
+# 3. Install CLI to ~/.local/bin/agent-status (atomic replace so self-updates never overwrite an in-use inode)
 mkdir -p "$HOME/.local/bin"
-cp "$ROOT_DIR/dist/agent-status" "$HOME/.local/bin/agent-status"
-chmod +x "$HOME/.local/bin/agent-status"
+cp "$ROOT_DIR/dist/agent-status" "$HOME/.local/bin/agent-status.tmp.$$"
+chmod +x "$HOME/.local/bin/agent-status.tmp.$$"
+mv -f "$HOME/.local/bin/agent-status.tmp.$$" "$HOME/.local/bin/agent-status"
 
 # 4. Install app bundle to ~/Applications/AgentStatus.app
 mkdir -p "$HOME/Applications"
@@ -124,7 +125,7 @@ elif [[ "$INSTALL_CLAUDE" == "auto" && -d "$CLAUDE_DIR" ]]; then
     # settings.json is the user's own file: if it cannot be edited safely (e.g. invalid JSON), warn and keep going.
     if python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status"; then
         INSTALLED_HOOKS+=("claude ($CLAUDE_DIR/settings.json)")
-        echo "Note: Claude Code hooks were added to $CLAUDE_DIR/settings.json; undo with: make remove-claude-hooks"
+        echo "Note: Claude Code hooks were added to $CLAUDE_DIR/settings.json; undo with: agent-status uninstall --claude"
     else
         echo "Warning: Claude Code hooks skipped (settings.json left untouched). Fix it, then run: make install-claude-hooks" >&2
     fi

@@ -40,6 +40,13 @@ agent-status status --json
 agent-status clear done
 agent-status clear all
 agent-status ping
+
+# Check version, self-update, or uninstall
+agent-status version
+agent-status update --check
+agent-status update
+agent-status uninstall --hooks-only
+agent-status uninstall
 ```
 
 Override the default Unix socket path (`~/Library/Caches/AgentStatus/ipc.sock`) with `AGENT_STATUS_SOCKET` if needed.

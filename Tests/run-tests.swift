@@ -1388,5 +1388,168 @@ do {
     assertEqual(sub?.status, .approval, "claude subagent permission still needs the user")
 }
 
+// MARK: - Updater & Version tests
+
+do {
+    assertEqual(AgentStatusVersion.normalize("v0.4.0"), "0.4.0", "normalize strips leading v")
+    assertEqual(AgentStatusVersion.normalize("V1.2.3"), "1.2.3", "normalize strips leading V")
+    assertEqual(AgentStatusVersion.normalize(" 0.4.0 \n"), "0.4.0", "normalize trims whitespace")
+    assertEqual(AgentStatusVersion.normalize("main"), "main", "normalize keeps branch names")
+    assertEqual(AgentStatusVersion.normalize("vnext"), "vnext", "normalize keeps non-numeric v-prefix")
+
+    assertEqual(AgentStatusVersion.parseSemver("v0.4.0"), [0, 4, 0], "parseSemver parses 3-part tag")
+    assertEqual(AgentStatusVersion.parseSemver("1.2"), [1, 2, 0], "parseSemver pads 2-part version")
+    assertNil(AgentStatusVersion.parseSemver("main"), "parseSemver returns nil for branch")
+    assertNil(AgentStatusVersion.parseSemver("0.4.0-rc1"), "parseSemver returns nil for prerelease")
+
+    assertEqual(AgentStatusVersion.compare("0.4.0", "0.5.0"), .orderedAscending, "0.4.0 < 0.5.0")
+    assertEqual(AgentStatusVersion.compare("0.10.0", "0.9.9"), .orderedDescending, "0.10.0 > 0.9.9 numerically")
+    assertEqual(AgentStatusVersion.compare("v0.4.0", "0.4.0"), .orderedSame, "v0.4.0 == 0.4.0")
+    assertNil(AgentStatusVersion.compare("dev", "0.4.0"), "compare returns nil for non-semver")
+
+    assertEqual(AgentStatusVersion.isUpToDate(current: "0.4.0", target: "v0.4.0"), true, "same version is up to date")
+    assertEqual(
+        AgentStatusVersion.isUpToDate(current: "0.5.0", target: "v0.4.0"), true, "newer local version is up to date")
+    assertEqual(
+        AgentStatusVersion.isUpToDate(current: "0.4.0", target: "v0.5.0"), false, "older local version needs update")
+    assertEqual(AgentStatusVersion.isUpToDate(current: "dev", target: "v0.4.0"), false, "dev build is not up to date")
+    assertEqual(
+        AgentStatusVersion.isUpToDate(current: "0.4.0", target: "main"), false, "branch target is not up to date")
+
+    assertEqual(AgentStatusVersion.display("0.4.0"), "v0.4.0", "display prefixes semver with v")
+    assertEqual(AgentStatusVersion.display("v0.4.0"), "v0.4.0", "display does not double-prefix v")
+    assertEqual(AgentStatusVersion.display("main"), "main", "display keeps branch names raw")
+
+    assertEqual(
+        AgentStatusVersion.current(
+            appBundlePath: "/nonexistent/AgentStatus.app",
+            environment: ["AGENT_STATUS_CURRENT_VERSION": "0.9.1"]
+        ),
+        "0.9.1",
+        "current version respects AGENT_STATUS_CURRENT_VERSION override"
+    )
+
+    // Plist fallback when no env override or embedded plist is present
+    let plistDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("agent-status-version-test-\(UUID().uuidString)")
+    let contentsDir = plistDir.appendingPathComponent("Contents")
+    try! FileManager.default.createDirectory(at: contentsDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: plistDir) }
+    let plistBody = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>0.7.2</string></dict></plist>
+        """
+    try! plistBody.write(
+        to: contentsDir.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8
+    )
+    assertEqual(
+        AgentStatusVersion.current(appBundlePath: plistDir.path, environment: [:]),
+        "0.7.2",
+        "current version reads app bundle Info.plist fallback"
+    )
+
+    assertEqual(
+        AgentStatusUpdater.extractTag(
+            fromReleaseRedirectURL: "https://github.com/justadamoa/agent-status/releases/tag/v0.4.0\n"
+        ),
+        "v0.4.0",
+        "extractTag parses redirect URL"
+    )
+    assertEqual(
+        AgentStatusUpdater.extractTag(
+            fromReleaseRedirectURL: "https://github.com/justadamoa/agent-status/releases/tag/v1.2.3?foo=bar"
+        ),
+        "v1.2.3",
+        "extractTag strips query params"
+    )
+    assertNil(
+        AgentStatusUpdater.extractTag(
+            fromReleaseRedirectURL: "https://github.com/justadamoa/agent-status/releases"
+        ),
+        "extractTag returns nil when no releases exist"
+    )
+    assertEqual(
+        AgentStatusUpdater.tarballURL(repo: "justadamoa/agent-status", ref: "v0.4.0"),
+        "https://github.com/justadamoa/agent-status/archive/v0.4.0.tar.gz",
+        "tarballURL formats archive URL"
+    )
+    assertEqual(AgentStatusUpdater.buildVersion(forRef: "v0.5.0"), "0.5.0", "buildVersion strips v from tag")
+    assertEqual(AgentStatusUpdater.buildVersion(forRef: "main"), "main", "buildVersion keeps branch name")
+
+    // Offline downloadAndInstall test using a local file:// tarball with a stub scripts/install.sh
+    let workDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("agent-status-updater-test-\(UUID().uuidString)")
+    let pkgRoot = workDir.appendingPathComponent("agent-status-0.5.0")
+    let scriptsDir = pkgRoot.appendingPathComponent("scripts")
+    let markerFile = workDir.appendingPathComponent("ran.txt")
+    let tarball = workDir.appendingPathComponent("release.tar.gz")
+    try! FileManager.default.createDirectory(at: scriptsDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: workDir) }
+
+    let stubInstaller = """
+        #!/usr/bin/env bash
+        set -euo pipefail
+        printf '%s|%s\\n' "${AGENT_STATUS_VERSION:-}" "$*" > "\(markerFile.path)"
+        """
+    let stubPath = scriptsDir.appendingPathComponent("install.sh")
+    try! stubInstaller.write(to: stubPath, atomically: true, encoding: .utf8)
+    try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stubPath.path)
+
+    let tarProc = Process()
+    tarProc.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    tarProc.arguments = ["-czf", tarball.path, "-C", workDir.path, "agent-status-0.5.0"]
+    try! tarProc.run()
+    tarProc.waitUntilExit()
+    assertEqual(tarProc.terminationStatus, 0, "created local test tarball")
+
+    let exitCode = try! AgentStatusUpdater.downloadAndInstall(
+        ref: "v0.5.0",
+        tarballURLOverride: tarball.absoluteString,
+        installArgs: ["--no-hooks", "--no-launch"]
+    )
+    assertEqual(exitCode, 0, "downloadAndInstall runs stub installer cleanly")
+    let recorded = (try? String(contentsOf: markerFile, encoding: .utf8))?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    assertEqual(recorded, "0.5.0|--no-hooks --no-launch", "downloadAndInstall propagates version and args")
+
+    // Uninstall copies support dir to temp and runs scripts/uninstall.sh even if it deletes the app bundle
+    let fakeApp = workDir.appendingPathComponent("FakeAgentStatus.app")
+    let fakeSupportScripts = fakeApp.appendingPathComponent("Contents/Resources/support/scripts")
+    let uninstallMarker = workDir.appendingPathComponent("uninstall.txt")
+    try! FileManager.default.createDirectory(at: fakeSupportScripts, withIntermediateDirectories: true)
+    let stubUninstall = """
+        #!/usr/bin/env bash
+        set -euo pipefail
+        rm -rf "\(fakeApp.path)"
+        printf '%s\\n' "$*" > "\(uninstallMarker.path)"
+        """
+    let stubUninstallPath = fakeSupportScripts.appendingPathComponent("uninstall.sh")
+    try! stubUninstall.write(to: stubUninstallPath, atomically: true, encoding: .utf8)
+    try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stubUninstallPath.path)
+
+    let uninstallCode = try! AgentStatusUpdater.uninstall(
+        appBundlePath: fakeApp.path,
+        arguments: ["--claude", "--pi"]
+    )
+    assertEqual(uninstallCode, 0, "uninstall runs bundled script cleanly")
+    assertEqual(FileManager.default.fileExists(atPath: fakeApp.path), false, "uninstall can delete app bundle safely")
+    let uninstallRecorded = (try? String(contentsOf: uninstallMarker, encoding: .utf8))?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    assertEqual(uninstallRecorded, "--claude --pi", "uninstall forwards flags to uninstall.sh")
+
+    var missingError: UpdaterError?
+    do {
+        _ = try AgentStatusUpdater.uninstall(appBundlePath: "/nonexistent/AgentStatus.app")
+    } catch let error as UpdaterError {
+        missingError = error
+    } catch {}
+    assertEqual(
+        missingError,
+        .missingUninstallSupport("/nonexistent/AgentStatus.app"),
+        "uninstall throws missingUninstallSupport when app bundle is absent"
+    )
+}
+
 print("Tests complete: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

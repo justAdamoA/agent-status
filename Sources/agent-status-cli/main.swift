@@ -11,6 +11,9 @@ func printUsage() {
           agent-status clear [done|failed|question|approval|all] [--conversation-id ID]
           agent-status status [--json]
           agent-status ping
+          agent-status update [--check] [--force] [--ref TAG|BRANCH] [--no-hooks] [--no-launch]
+          agent-status uninstall [--purge-prefs] [--hooks-only] [--agy|--codex|--pi|--opencode|--claude]
+          agent-status version
           agent-status hook <agy|codex|claude>  Read hook JSON from stdin and update lights
         """
     print(text)
@@ -55,6 +58,16 @@ func run() -> Int32 {
     case "-h", "--help", "help":
         printUsage()
         return 0
+
+    case "-v", "--version", "version":
+        print("agent-status \(AgentStatusVersion.display(AgentStatusVersion.current()))")
+        return 0
+
+    case "update":
+        return runUpdate(positional: positional, flags: flags)
+
+    case "uninstall":
+        return runUninstall(positional: positional, flags: flags)
 
     case "ping":
         do {
@@ -202,6 +215,145 @@ func run() -> Int32 {
         fputs("Unknown command: \(cmd)\n", stderr)
         printUsage()
         return 2
+    }
+}
+
+func runUpdate(positional: [String], flags: [String: String]) -> Int32 {
+    if flags["help"] != nil {
+        print(
+            """
+            Usage: agent-status update [options]
+
+            Checks for a newer GitHub Release of AgentStatus, downloads it, and runs the installer.
+
+            Options:
+              --check              Check if an update is available without installing
+              --force              Reinstall even if already on the latest version
+              --ref <tag|branch>   Install a specific release tag or branch (e.g. v0.5.0 or main)
+              --version <tag>      Alias for --ref
+              --no-hooks           Skip agent hook installation
+              --all-hooks          Install hooks for all supported agents
+              --no-launch          Skip relaunching AgentStatus.app
+              --agy, --codex, --pi, --opencode, --claude
+                                   Install hooks only for the specified agent(s)
+            """)
+        return 0
+    }
+
+    let knownUpdaterFlags: Set<String> = ["check", "force", "ref", "version", "repo", "help"]
+    let forwardableFlags: [String] = [
+        "agy", "codex", "pi", "opencode", "claude", "all-hooks", "no-hooks", "no-launch",
+    ]
+    let allowedFlags = knownUpdaterFlags.union(forwardableFlags)
+
+    if let extra = positional.first {
+        fputs("Unexpected argument: \(extra)\n", stderr)
+        return 2
+    }
+    for key in flags.keys.sorted() where !allowedFlags.contains(key) {
+        fputs("Unknown option for update: --\(key)\n", stderr)
+        return 2
+    }
+
+    let env = ProcessInfo.processInfo.environment
+    let repo = flags["repo"] ?? env["AGENT_STATUS_REPO"] ?? AgentStatusUpdater.defaultRepo
+    let checkOnly = flags["check"] != nil
+    let force = flags["force"] != nil
+    let explicitRef = flags["ref"] ?? flags["version"] ?? env["AGENT_STATUS_REF"]
+    let tarballOverride = env["AGENT_STATUS_TARBALL_URL"]
+    let current = AgentStatusVersion.current()
+
+    let targetRef: String
+    if let explicitRef, !explicitRef.isEmpty, explicitRef != "true" {
+        targetRef = explicitRef
+    } else {
+        do {
+            targetRef = try AgentStatusUpdater.resolveLatestRef(repo: repo)
+        } catch {
+            fputs("Error: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+
+    let upToDate = AgentStatusVersion.isUpToDate(current: current, target: targetRef)
+    let currentLabel = AgentStatusVersion.display(current)
+    let targetLabel = AgentStatusVersion.display(targetRef)
+
+    if checkOnly {
+        if upToDate {
+            print("AgentStatus \(currentLabel) is up to date.")
+        } else {
+            print("Update available: \(currentLabel) -> \(targetLabel)")
+            print("Run 'agent-status update' to install.")
+        }
+        return 0
+    }
+
+    if upToDate && !force {
+        print("AgentStatus \(currentLabel) is already up to date.")
+        return 0
+    }
+
+    print("Updating AgentStatus (\(currentLabel) -> \(targetLabel))...")
+
+    let installArgs = forwardableFlags.compactMap { flags[$0] != nil ? "--\($0)" : nil }
+    do {
+        return try AgentStatusUpdater.downloadAndInstall(
+            repo: repo,
+            ref: targetRef,
+            tarballURLOverride: tarballOverride,
+            installArgs: installArgs
+        )
+    } catch {
+        fputs("Error: \(error.localizedDescription)\n", stderr)
+        return 1
+    }
+}
+
+func runUninstall(positional: [String], flags: [String: String]) -> Int32 {
+    if flags["help"] != nil {
+        print(
+            """
+            Usage: agent-status uninstall [options]
+
+            Stops AgentStatus and removes the app, CLI, LaunchAgent, and all managed agent hooks/extensions.
+            Pass --hooks-only or specific agent flags to remove hooks while keeping the app and CLI installed.
+
+            Options:
+              --purge-prefs  Also delete saved preferences (position, format, size, audio settings)
+              --hooks-only   Remove all AgentStatus hooks/extensions, keeping the app and CLI
+              --agy          Remove only Antigravity (agy) hooks
+              --codex        Remove only OpenAI Codex CLI hooks
+              --pi           Remove only the Pi extension
+              --opencode     Remove only the OpenCode plugin
+              --claude       Remove only Claude Code hooks
+            """)
+        return 0
+    }
+
+    let forwardableFlags: [String] = [
+        "purge-prefs", "hooks-only", "agy", "codex", "pi", "opencode", "claude",
+    ]
+    let allowedFlags = Set(forwardableFlags).union(["help"])
+
+    if let extra = positional.first {
+        fputs("Unexpected argument: \(extra)\n", stderr)
+        return 2
+    }
+    for key in flags.keys.sorted() where !allowedFlags.contains(key) {
+        fputs("Unknown option for uninstall: --\(key)\n", stderr)
+        return 2
+    }
+
+    let env = ProcessInfo.processInfo.environment
+    let appBundlePath = env["AGENT_STATUS_APP_PATH"] ?? AgentStatusVersion.defaultAppBundlePath
+    let args = forwardableFlags.compactMap { flags[$0] != nil ? "--\($0)" : nil }
+
+    do {
+        return try AgentStatusUpdater.uninstall(appBundlePath: appBundlePath, arguments: args)
+    } catch {
+        fputs("Error: \(error.localizedDescription)\n", stderr)
+        return 1
     }
 }
 
