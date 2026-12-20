@@ -328,37 +328,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             : "AgentStatus — \(parts.joined(separator: " · "))"
     }
 
-    /// Draws a crisp 4-dot vertical indicator for the menu bar.
+    /// Draws a crisp 2×2 rounded-square indicator for the menu bar.
     /// Monochrome template when idle; lights up matching colors when active or orange border while working.
     private func makeMenuBarIcon(activeStatuses: Set<LightStatus>, isWorking: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let hasColor = !activeStatuses.isEmpty || isWorking
         let workingOrange = NSColor(calibratedRed: 1.0, green: 0.56, blue: 0.14, alpha: 1.0)
         let image = NSImage(size: size, flipped: false) { _ in
-            // Outer slim pill outline
-            let pillRect = NSRect(x: 5.5, y: 1.0, width: 7.0, height: 16.0)
-            let pillPath = NSBezierPath(roundedRect: pillRect, xRadius: 3.5, yRadius: 3.5)
+            // Outer 2×2 rounded-square housing
+            let boxRect = NSRect(x: 1.5, y: 1.5, width: 15.0, height: 15.0)
+            let boxPath = NSBezierPath(roundedRect: boxRect, xRadius: 4.0, yRadius: 4.0)
             if hasColor {
                 NSColor.labelColor.withAlphaComponent(0.28).setFill()
-                pillPath.fill()
+                boxPath.fill()
                 if isWorking {
                     workingOrange.setStroke()
-                    pillPath.lineWidth = 1.3
+                    boxPath.lineWidth = 1.4
                 } else {
                     NSColor.labelColor.withAlphaComponent(0.55).setStroke()
-                    pillPath.lineWidth = 0.8
+                    boxPath.lineWidth = 0.9
                 }
-                pillPath.stroke()
+                boxPath.stroke()
             } else {
                 NSColor.black.withAlphaComponent(0.85).setStroke()
-                pillPath.lineWidth = 1.0
-                pillPath.stroke()
+                boxPath.lineWidth = 1.1
+                boxPath.stroke()
             }
 
-            // 4 vertical dots (top to bottom: done, failed, question, approval)
-            let yPositions: [CGFloat] = [13.0, 9.8, 6.6, 3.4]
+            // 2×2 dots (top-left: done, top-right: failed, bottom-left: question, bottom-right: approval)
+            // Note: flipped: false means larger y is higher.
+            let centers: [(CGFloat, CGFloat)] = [
+                (6.2, 11.8),
+                (11.8, 11.8),
+                (6.2, 6.2),
+                (11.8, 6.2),
+            ]
+            let dotSize: CGFloat = 4.2
             for (idx, status) in LightStatus.allCases.enumerated() {
-                let dotRect = NSRect(x: 7.75, y: yPositions[idx] - 1.25, width: 2.5, height: 2.5)
+                let (cx, cy) = centers[idx]
+                let dotRect = NSRect(
+                    x: cx - dotSize / 2.0,
+                    y: cy - dotSize / 2.0,
+                    width: dotSize,
+                    height: dotSize
+                )
                 let dotPath = NSBezierPath(ovalIn: dotRect)
                 if activeStatuses.contains(status) {
                     status.nsColor.setFill()

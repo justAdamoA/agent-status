@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2230"/>
+      <stop offset="100%" stop-color="#0f1219"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <radialGradient id="g-green" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#86efac"/>
+      <stop offset="55%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </radialGradient>
+    <radialGradient id="g-red" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#fca5a5"/>
+      <stop offset="55%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#b91c1c"/>
+    </radialGradient>
+    <radialGradient id="g-blue" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#93c5fd"/>
+      <stop offset="55%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </radialGradient>
+    <radialGradient id="g-yellow" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="55%" stop-color="#eab308"/>
+      <stop offset="100%" stop-color="#a16207"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Unclipped rounded-square housing -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="url(#rim)" stroke-width="2.5"/>
+
+  <!-- Subtle colored glow halos behind each LED -->
+  <circle cx="22" cy="22" r="10.5" fill="#22c55e" opacity="0.22"/>
+  <circle cx="42" cy="22" r="10.5" fill="#ef4444" opacity="0.22"/>
+  <circle cx="22" cy="42" r="10.5" fill="#3b82f6" opacity="0.22"/>
+  <circle cx="42" cy="42" r="10.5" fill="#eab308" opacity="0.22"/>
+
+  <!-- 2x2 glowing glass LEDs -->
+  <circle cx="22" cy="22" r="7.5" fill="url(#g-green)"/>
+  <circle cx="42" cy="22" r="7.5" fill="url(#g-red)"/>
+  <circle cx="22" cy="42" r="7.5" fill="url(#g-blue)"/>
+  <circle cx="42" cy="42" r="7.5" fill="url(#g-yellow)"/>
+</svg>
