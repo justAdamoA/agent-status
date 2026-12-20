@@ -43,6 +43,9 @@
     }
   </script>
 
+  <!-- Privacy-friendly, cookie-free analytics (Umami) -->
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="45f04d94-452b-4a14-b157-eb4c4bc33b5c" data-domains="agentstatus.app,www.agentstatus.app"></script>
+
   <style>
     :root {
       --bg: #0b0d12;
@@ -396,8 +399,8 @@
         <a href="#signals">Signals</a>
         <a href="#integrations">Integrations</a>
         <a href="#features">Features</a>
-        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md">Docs</a>
-        <a class="nav-cta" href="https://github.com/justadamoa/agent-status">GitHub</a>
+        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md" data-umami-event="click-nav-docs">Docs</a>
+        <a class="nav-cta" href="https://github.com/justadamoa/agent-status" data-umami-event="click-nav-github">GitHub</a>
       </div>
     </div>
   </nav>
@@ -420,13 +423,13 @@
         <div class="install-wrap">
           <div class="install-box">
             <code class="install-code" id="install-cmd"><span class="prompt">$</span>curl -fsSL https://agentstatus.app/install.sh | bash</code>
-            <button class="copy-btn" id="copy-btn" type="button">Copy</button>
+            <button class="copy-btn" id="copy-btn" type="button" data-umami-event="copy-install-cmd">Copy</button>
           </div>
         </div>
         <p class="install-note">
           Builds natively with Apple Command Line Tools (no Gatekeeper warnings) and auto-wires detected agents.
-          <a href="https://github.com/justadamoa/agent-status/blob/main/install.sh">Inspect script</a> ·
-          <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md">Install options &rarr;</a>
+          <a href="https://github.com/justadamoa/agent-status/blob/main/install.sh" data-umami-event="click-inspect-script">Inspect script</a> ·
+          <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md" data-umami-event="click-install-options">Install options &rarr;</a>
         </p>
 
         <div class="demo-frame">
@@ -478,32 +481,32 @@
           The installer auto-detects tools already on your Mac and wires up native hooks — or drive it from any script via the <code>agent-status</code> CLI.
         </p>
         <div class="logos-grid">
-          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#antigravity-agy">
+          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#antigravity-agy" data-umami-event="click-integration" data-umami-event-agent="antigravity">
             <img src="assets/logos/antigravity.svg" alt="Antigravity" />
             <span>Antigravity</span>
             <small>Global hooks</small>
           </a>
-          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#claude-code">
+          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#claude-code" data-umami-event="click-integration" data-umami-event-agent="claude-code">
             <img src="assets/logos/claude.svg" alt="Claude Code" />
             <span>Claude Code</span>
             <small>settings.json hooks</small>
           </a>
-          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#openai-codex-cli">
+          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#openai-codex-cli" data-umami-event="click-integration" data-umami-event-agent="codex">
             <img src="assets/logos/codex.svg" alt="OpenAI Codex CLI" />
             <span>Codex CLI</span>
             <small>hooks.json</small>
           </a>
-          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#opencode-v2">
+          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#opencode-v2" data-umami-event="click-integration" data-umami-event-agent="opencode">
             <img src="assets/logos/opencode.svg" alt="OpenCode V2" />
             <span>OpenCode</span>
             <small>V2 plugin + TUI</small>
           </a>
-          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#pi-coding-agent">
+          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md#pi-coding-agent" data-umami-event="click-integration" data-umami-event-agent="pi">
             <img src="assets/logos/pi.svg" alt="Pi Coding Agent" />
             <span>Pi</span>
             <small>Native extension</small>
           </a>
-          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/ARCHITECTURE.md#cli-usage">
+          <a class="logo-card" href="https://github.com/justadamoa/agent-status/blob/main/docs/ARCHITECTURE.md#cli-usage" data-umami-event="click-integration" data-umami-event-agent="cli">
             <img src="assets/logos/cli.svg" alt="Any CLI or Script" />
             <span>Any CLI</span>
             <small>agent-status set</small>
@@ -571,12 +574,12 @@
     <div class="container footer-inner">
       <div>AgentStatus · Open-source macOS utility (MIT License)</div>
       <div class="footer-links">
-        <a href="https://github.com/justadamoa/agent-status">GitHub</a>
-        <a href="https://github.com/justadamoa/agent-status/releases/latest">Releases</a>
-        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md">Install Guide</a>
-        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md">Integrations</a>
-        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/CONFIGURATION.md">Configuration</a>
-        <a href="https://github.com/justadamoa/agent-status/blob/main/install.sh">install.sh</a>
+        <a href="https://github.com/justadamoa/agent-status" data-umami-event="click-footer-github">GitHub</a>
+        <a href="https://github.com/justadamoa/agent-status/releases/latest" data-umami-event="click-footer-releases">Releases</a>
+        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md" data-umami-event="click-footer-install-guide">Install Guide</a>
+        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INTEGRATIONS.md" data-umami-event="click-footer-integrations">Integrations</a>
+        <a href="https://github.com/justadamoa/agent-status/blob/main/docs/CONFIGURATION.md" data-umami-event="click-footer-configuration">Configuration</a>
+        <a href="https://github.com/justadamoa/agent-status/blob/main/install.sh" data-umami-event="click-footer-install-sh">install.sh</a>
       </div>
     </div>
   </footer>
