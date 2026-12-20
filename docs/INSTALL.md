@@ -12,17 +12,17 @@
 ### One-line install (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash
+curl -fsSL https://agentstatus.app/install.sh | bash
 ```
 
 Pass any installer flags after `--`:
 
 ```bash
 # Install app + CLI only (skip all hooks)
-curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash -s -- --no-hooks
+curl -fsSL https://agentstatus.app/install.sh | bash -s -- --no-hooks
 
 # Install from main instead of the latest release tag
-curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash -s -- --ref main
+curl -fsSL https://agentstatus.app/install.sh | bash -s -- --ref main
 ```
 
 ### Or install from a local git clone

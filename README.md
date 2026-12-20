@@ -99,7 +99,7 @@ Click any lit light, hover row, or notification banner to **clear it and jump st
 Requires **macOS 14+** and Apple Command Line Tools (`xcode-select --install`; full Xcode is not needed).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash
+curl -fsSL https://agentstatus.app/install.sh | bash
 ```
 
 This downloads the latest release, compiles `~/Applications/AgentStatus.app` + `~/.local/bin/agent-status` locally (no Gatekeeper warning), wires up hooks **only for agents already detected on your Mac**, and launches the app.

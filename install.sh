@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # One-line installer for AgentStatus:
-#   curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash
+#   curl -fsSL https://agentstatus.app/install.sh | bash
 #
 # Pass installer flags after `--`:
-#   curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash -s -- --no-hooks
-#   curl -fsSL https://raw.githubusercontent.com/justadamoa/agent-status/main/install.sh | bash -s -- --ref main
+#   curl -fsSL https://agentstatus.app/install.sh | bash -s -- --no-hooks
+#   curl -fsSL https://agentstatus.app/install.sh | bash -s -- --ref main
 
 TMP_DIR=""
 
