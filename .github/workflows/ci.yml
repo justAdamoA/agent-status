@@ -7,12 +7,16 @@ on:
       - "site/**"
       - "docs/**"
       - "**/*.md"
+      - "assets/**"
+      - "!assets/AppIcon.png"
       - ".github/workflows/pages.yml"
   pull_request:
     paths-ignore:
       - "site/**"
       - "docs/**"
       - "**/*.md"
+      - "assets/**"
+      - "!assets/AppIcon.png"
       - ".github/workflows/pages.yml"
 
 jobs:
