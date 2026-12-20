@@ -4,11 +4,15 @@
 
 All integrations are strictly **fail-open** — a missing CLI, stopped `AgentStatus.app`, or unavailable socket never blocks or breaks an agent loop.
 
-- [Antigravity (`agy`)](#antigravity-agy)
-- [Claude Code](#claude-code)
-- [OpenAI Codex CLI](#openai-codex-cli)
-- [OpenCode V2](#opencode-v2)
-- [Pi Coding Agent](#pi-coding-agent)
+## Tested Versions
+
+| Agent | Last Verified | Date | Notes |
+| --- | --- | --- | --- |
+| [Antigravity (`agy`)](#antigravity-agy) | `1.6.1` | 2026-12-20 | Hook contract & changelog checked on `1.6.1`; live capture on `1.5.32` |
+| [Claude Code](#claude-code) | `2.1.353` | 2026-12-20 | Hook contract & changelog checked on `2.1.353`; live smoke test on `2.1.347`; `Interrupt` hook requires `2.1.335+` |
+| [OpenAI Codex CLI](#openai-codex-cli) | `0.179.0` | 2026-12-20 | Hook contract & changelog checked; core and native IPC tests passed; last live smoke test on `0.178.0` (`--no-daemon`) |
+| [OpenCode V2](#opencode-v2) | `2.6.6` | 2026-12-20 | Event contract & changelog checked on `2.6.6`; 32 plugin tests passed; live capture on `2.5.1` |
+| [Pi Coding Agent](#pi-coding-agent) | `1.10.0` | 2026-12-17 | Native TypeScript extension |
 
 ---
 
