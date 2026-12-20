@@ -106,7 +106,7 @@ make install
 
 This builds `~/Applications/AgentStatus.app` + `~/.local/bin/agent-status`, wires up hooks **only for agents already detected on your Mac**, and launches the app.
 
-- **Using Claude Code?** It's opt-in because it edits `~/.claude/settings.json` — run `make install-claude-hooks` (or preview first with `ARGS="--dry-run"`).
+- **Using Claude Code?** Its hooks are added to `~/.claude/settings.json` automatically (merge only, one-time backup). Preview with `make install-claude-hooks ARGS="--dry-run"`, undo with `make remove-claude-hooks`.
 - **Exact iTerm2 tab focus:** Allow **AgentStatus → iTerm2** in *System Settings → Privacy & Security → Automation*.
 - **Uninstall:** `make uninstall` (or `make uninstall-purge` to also clear preferences).
 

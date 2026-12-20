@@ -6,7 +6,7 @@ INSTALL_AGY="auto"
 INSTALL_CODEX="auto"
 INSTALL_PI="auto"
 INSTALL_OPENCODE="auto"
-INSTALL_CLAUDE="no" # opt-in only: edits ~/.claude/settings.json, so it is never auto-detected
+INSTALL_CLAUDE="auto"
 LAUNCH_APP="yes"
 SKIP_BUILD="no"
 EXPLICIT_HOOK_FLAG="no"
@@ -16,15 +16,15 @@ usage() {
 Usage: ./scripts/install.sh [options]
 
 Builds and installs AgentStatus.app (~/Applications) and the agent-status CLI (~/.local/bin).
-By default, auto-detects installed agent harnesses (~/.gemini, ~/.codex, ~/.pi, ~/.config/opencode) and wires up their hooks.
-Claude Code is never auto-detected; pass --claude to add its hooks to ~/.claude/settings.json.
+By default, auto-detects installed agent harnesses (~/.gemini, ~/.codex, ~/.pi, ~/.config/opencode, ~/.claude) and wires up their hooks.
+For Claude Code this adds hooks to settings.json (backup made once; undo with: make remove-claude-hooks).
 
 Options:
   --agy          Install Antigravity (agy) global hooks (~/.gemini/config/hooks.json)
   --codex        Install OpenAI Codex CLI hooks (~/.codex/hooks.json)
   --pi           Install Pi coding agent extension (~/.pi/agent/extensions/agent-status.ts)
   --opencode     Install OpenCode V2 plugin (~/.config/opencode/plugins/agent-status/index.ts)
-  --claude       Install Claude Code hooks (${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json; opt-in, backup made once)
+  --claude       Install Claude Code hooks (${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json; backup made once)
   --all-hooks    Install hooks/extensions for all supported agents (agy, codex, pi, opencode, claude)
   --no-hooks     Install the app and CLI only (skip all agent hook setup)
   --no-launch    Install without launching AgentStatus.app
@@ -120,6 +120,14 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 if [[ "$INSTALL_CLAUDE" == "yes" ]]; then
     python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status"
     INSTALLED_HOOKS+=("claude ($CLAUDE_DIR/settings.json)")
+elif [[ "$INSTALL_CLAUDE" == "auto" && -d "$CLAUDE_DIR" ]]; then
+    # settings.json is the user's own file: if it cannot be edited safely (e.g. invalid JSON), warn and keep going.
+    if python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status"; then
+        INSTALLED_HOOKS+=("claude ($CLAUDE_DIR/settings.json)")
+        echo "Note: Claude Code hooks were added to $CLAUDE_DIR/settings.json; undo with: make remove-claude-hooks"
+    else
+        echo "Warning: Claude Code hooks skipped (settings.json left untouched). Fix it, then run: make install-claude-hooks" >&2
+    fi
 fi
 
 echo ""

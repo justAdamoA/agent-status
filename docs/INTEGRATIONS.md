@@ -37,7 +37,7 @@ Subagent hooks (`conversationId != rootConversationId`) are ignored so backgroun
 
 ## Claude Code
 
-Added to `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` by [hooks/install-claude-hooks.py](../hooks/install-claude-hooks.py) (opt-in: `make install ARGS="--claude"` or `make install-claude-hooks`) via `agent-status hook claude`. The installer only adds its own entries next to your existing hooks, keeps a one-time backup (`settings.json.agent-status.bak`), refuses to touch a file that is not valid JSON, and `--dry-run` shows the diff first. Already-running Claude Code sessions may need a restart to pick up new hooks.
+Added to `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` by [hooks/install-claude-hooks.py](../hooks/install-claude-hooks.py) (auto-detected when `~/.claude` exists by `make install`; or run `make install-claude-hooks` on its own) via `agent-status hook claude`. The installer only adds its own entries next to your existing hooks, keeps a one-time backup (`settings.json.agent-status.bak`), refuses to touch a file that is not valid JSON, and `--dry-run` shows the diff first. Already-running Claude Code sessions may need a restart to pick up new hooks.
 
 | Light | Claude Code Hook Event |
 | --- | --- |

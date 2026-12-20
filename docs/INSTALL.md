@@ -24,8 +24,9 @@ This compiles native release binaries, installs:
   - **OpenCode V2** — `~/.config/opencode/plugins/agent-status/` *(if `~/.config/opencode` exists)*
   - **OpenAI Codex CLI** — `~/.codex/hooks.json` *(if `~/.codex` exists)*
   - **Pi** — `~/.pi/agent/extensions/agent-status.ts` *(if `~/.pi` exists)*
+  - **Claude Code** — `~/.claude/settings.json` *(if `~/.claude` or `$CLAUDE_CONFIG_DIR` exists)*
 
-**Claude Code** is opt-in and never auto-detected because its hooks live in your own `~/.claude/settings.json`. Add `ARGS="--claude"` or run `make install-claude-hooks` (see below).
+Claude Code's hooks live in your own `settings.json`, so the installer only merges its own entries, keeps a one-time backup, and never touches an invalid JSON file (it warns and the rest of the install continues). Preview with `make install-claude-hooks ARGS="--dry-run"` or undo with `make remove-claude-hooks` (see below).
 
 Finally, `make install` launches `AgentStatus.app`.
 
@@ -64,7 +65,7 @@ make remove-codex-hooks
 Other flags:
 
 - `--no-launch` — skip launching `AgentStatus.app` after install
-- `--all-hooks` / `make install-all-hooks` — force-install hooks for all 5 integrations (including Claude Code) even if their config directories don't exist yet
+- `--all-hooks` / `make install-all-hooks` — force-install hooks for all 5 integrations even if their config directories don't exist yet
 
 ## Uninstall
 
