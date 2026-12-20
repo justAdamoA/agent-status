@@ -940,12 +940,43 @@ do {
         approval.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "command-a"])),
         .working, "matching approval result resumes")
 
+    // Codex 0.179.0 adds escalation metadata only to the Bash permission payload.
+    for hasPreToolUse in [true, false] {
+        var escalated = CodexSessionState()
+        _ = escalated.apply(codexEvent("UserPromptSubmit"))
+        if hasPreToolUse {
+            _ = escalated.apply(codexEvent("PreToolUse", tool: "Bash", call: "a", input: ["command": "command-a"]))
+        }
+        let permission = codexEvent(
+            "PermissionRequest", tool: "Bash",
+            input: ["command": "command-a", "description": "approve", "sandbox_permissions": "require_escalated"])
+        assertEqual(
+            escalated.apply(permission, detail: "Approve A"), .light(.approval, "Approve A"),
+            "escalated approval pauses with PreToolUse=\(hasPreToolUse)")
+        assertNil(
+            escalated.apply(permission, detail: "Approve A"),
+            "duplicate escalated approval is silent with PreToolUse=\(hasPreToolUse)")
+        _ = escalated.apply(codexEvent("PreToolUse", tool: "Bash", call: "b", input: ["command": "command-b"]))
+        assertNil(
+            escalated.apply(codexEvent("PostToolUse", tool: "Bash", call: "b", input: ["command": "command-b"])),
+            "unrelated result preserves escalated approval with PreToolUse=\(hasPreToolUse)")
+        assertEqual(
+            escalated.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "command-a"])),
+            .working, "escalated approval result resumes with PreToolUse=\(hasPreToolUse)")
+        assertEqual(
+            escalated.apply(codexEvent("PreModelRequest", extra: ["kind": "sampling"])), .working,
+            "model activity stays Working after escalated approval with PreToolUse=\(hasPreToolUse)")
+    }
+
     var identical = CodexSessionState()
     _ = identical.apply(codexEvent("UserPromptSubmit"))
     for call in ["a", "b"] {
         _ = identical.apply(codexEvent("PreToolUse", tool: "Bash", call: call, input: ["command": "same"]))
     }
-    _ = identical.apply(codexEvent("PermissionRequest", tool: "Bash", input: ["command": "same"]), detail: "Approve")
+    _ = identical.apply(
+        codexEvent(
+            "PermissionRequest", tool: "Bash", input: ["command": "same", "sandbox_permissions": "require_escalated"]),
+        detail: "Approve")
     assertNil(
         identical.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "same"])),
         "ambiguous parallel permission held")
@@ -958,7 +989,10 @@ do {
     _ = both.apply(codexEvent("PreToolUse", tool: "request_user_input_async", call: "q", input: qInput))
     _ = both.apply(codexEvent("PreToolUse", tool: "Bash", call: "a", input: ["command": "a"]))
     assertEqual(
-        both.apply(codexEvent("PermissionRequest", tool: "Bash", input: ["command": "a"]), detail: "Approve"),
+        both.apply(
+            codexEvent(
+                "PermissionRequest", tool: "Bash", input: ["command": "a", "sandbox_permissions": "require_escalated"]),
+            detail: "Approve"),
         .light(.approval, "Approve"), "approval takes precedence over question")
     assertEqual(
         both.apply(codexEvent("PostToolUse", tool: "Bash", call: "a", input: ["command": "a"])),

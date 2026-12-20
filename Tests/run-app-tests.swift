@@ -796,6 +796,26 @@ final class TestRunner {
         assertEqual(
             store.workingSessions["ipc-codex"]?.focus?.itermSessionId, "native-codex-focus", "native focus survives IPC"
         )
+        let command: [String: Any] = [
+            "tool_name": "Bash", "tool_use_id": "ipc-command", "tool_input": ["command": "pwd"],
+        ]
+        _ = await runCodexCLI(payload("PreToolUse", extra: command), socketPath: sockPath)
+        _ = await runCodexCLI(
+            payload(
+                "PermissionRequest",
+                extra: [
+                    "tool_name": "Bash",
+                    "tool_input": ["command": "pwd", "sandbox_permissions": "require_escalated"],
+                ]), socketPath: sockPath)
+        assertEqual(
+            store.events(for: .approval).contains { $0.conversationId == "ipc-codex" }, true,
+            "native escalated permission lights Approval")
+        _ = await runCodexCLI(payload("PostToolUse", extra: command), socketPath: sockPath)
+        assertEqual(
+            store.events(for: .approval).contains { $0.conversationId == "ipc-codex" }, false,
+            "native escalated command result clears Approval")
+        assertEqual(
+            store.workingSessions["ipc-codex"] != nil, true, "native escalated command result restores Working")
         let questions: [String: Any] = [
             "tool_name": "request_user_input_async", "tool_use_id": "ipc-question",
             "tool_input": ["questions": [["title": "IPC question?", "options": ["Alpha", "Beta"]]]],

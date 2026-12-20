@@ -40,9 +40,10 @@ public struct CodexEvent: Codable, Sendable {
             )
         }
         if let toolName {
-            // PermissionRequest adds a description which is absent from Pre/PostToolUse.
+            // PermissionRequest adds metadata absent from the corresponding Pre/PostToolUse input.
             var comparable = input
             comparable.removeValue(forKey: "description")
+            if toolName == "Bash" { comparable.removeValue(forKey: "sandbox_permissions") }
             let bytes = (try? JSONSerialization.data(withJSONObject: comparable, options: [.sortedKeys])) ?? Data()
             let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
             toolKey = "\(toolName):\(digest)"
