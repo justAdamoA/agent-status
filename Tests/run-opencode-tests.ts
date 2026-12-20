@@ -34,6 +34,13 @@ childProcess.execFile = ((_file: string, args: string[], options: any, callback:
   else queueMicrotask(complete);
   return {};
 }) as typeof childProcess.execFile;
+const syncCalls: { file: string; args: string[]; options: any }[] = [];
+let failSync = false;
+childProcess.execFileSync = ((file: string, args: string[], options: any) => {
+  syncCalls.push({ file, args, options });
+  if (failSync) throw new Error("Unavailable");
+  return Buffer.alloc(0);
+}) as typeof childProcess.execFileSync;
 syncBuiltinESMExports();
 const plugin = (await import("../hooks/opencode/agent-status.ts")).default;
 const directory = process.cwd();
@@ -498,9 +505,11 @@ function tuiHarness(options: { failures?: number; sessionLocation?: any } = {}) 
     ui: { slot: (config: any) => { slot = config; return () => {}; } },
   };
   tuiSdk.setContext(context);
-  tuiPlugin.setup(context);
+  (globalThis as any).__agentStatusTui?.shown.clear();
+  const dispose = tuiPlugin.setup(context);
+  const exitHandlers = process.listeners("exit").filter((listener) => listener.name === "clearShownLights");
   return {
-    binds, listeners, slot,
+    binds, listeners, slot, dispose, exitHandlers,
     mount: (sessionID: string) => slot.render({ sessionID }),
     unmount: () => solid.owner.cleanups.forEach((cleanup) => cleanup()),
     unsubscribed: () => unsubscribed,
@@ -562,6 +571,31 @@ test("TUI part retries while the server part loads and gives up after unmount", 
   abandoned.unmount();
   await new Promise((resolve) => setTimeout(resolve, 1200));
   assert.equal(abandoned.binds.length, 1, "no attempts after unmount");
+});
+
+test("TUI exit clears the lights of the sessions it showed, fails open, and unload removes the exit hook", async () => {
+  syncCalls.length = 0;
+  const h = tuiHarness();
+  h.mount("s1");
+  h.mount("s2");
+  h.mount("s1");
+  await tick();
+  assert.equal(h.exitHandlers.length, 1);
+  h.dispose();
+  h.unmount();
+  h.exitHandlers[0]();
+  assert.deepEqual(syncCalls.map(({ args }) => args), [
+    ["clear", "--conversation-id", "opencode:s1"],
+    ["clear", "--conversation-id", "opencode:s2"],
+  ]);
+  assert.equal(syncCalls[0].options.timeout, 1500);
+  failSync = true;
+  try {
+    assert.doesNotThrow(() => h.exitHandlers[0]());
+  } finally {
+    failSync = false;
+  }
+  assert.equal(tuiHarness().exitHandlers.length, 1, "reloading the plugin does not stack exit hooks");
 });
 
 test("installer/remover is isolated, idempotent, backed up, and refuses unmanaged files", () => {
