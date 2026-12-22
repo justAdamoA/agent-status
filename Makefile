@@ -2,7 +2,7 @@
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
 .PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
 .PHONY: test-codex install-codex-hooks remove-codex-hooks
-.PHONY: test-pi
+.PHONY: test-pi e2e-agy
 
 help:
 	@echo "Available targets:"
@@ -11,6 +11,7 @@ help:
 	@echo "  make install-opencode-plugin Install only OpenCode plugin (requires existing CLI)"
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
 	@echo "  make test-agy          Test the Antigravity hook installer (Python 3, temp dirs only)"
+	@echo "  make e2e-agy           Run local-mock E2E suite against installed agy CLI"
 	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
 	@echo "  make test-pi           Test the Pi extension (Node.js 22.18+)"
 	@echo "  make test-codex        Test the Codex hook installer (Python 3, temp dirs only)"
@@ -47,6 +48,9 @@ remove-opencode-plugin:
 
 test-agy:
 	python3 Tests/test_agy_hooks.py
+
+e2e-agy:
+	python3 scripts/e2e/run_agy.py $(ARGS)
 
 test-claude:
 	python3 Tests/test_claude_hooks.py

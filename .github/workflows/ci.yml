@@ -18,6 +18,9 @@ on:
       - "assets/**"
       - "!assets/AppIcon.png"
       - ".github/workflows/pages.yml"
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -64,3 +67,50 @@ jobs:
 
       - name: Build AgentStatus.app and CLI
         run: ./scripts/build-app.sh
+
+      - name: Upload agent-status CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-status-cli
+          path: dist/agent-status
+          retention-days: 1
+
+  e2e:
+    name: E2E (${{ matrix.agent }})
+    needs: build-and-test
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        agent: [agy]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download agent-status CLI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-status-cli
+          path: dist
+
+      - name: Make CLI executable
+        run: chmod +x dist/agent-status
+
+      - name: Install latest Antigravity CLI (agy)
+        if: matrix.agent == 'agy'
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.gemini/antigravity-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Run E2E scenarios (${{ matrix.agent }})
+        run: python3 "scripts/e2e/run_${{ matrix.agent }}.py" --cli dist/agent-status --artifacts-dir e2e-artifacts
+
+      - name: Upload E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.agent }}-report
+          path: e2e-artifacts
+          retention-days: 7

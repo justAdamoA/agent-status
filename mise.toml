@@ -14,6 +14,10 @@ run = "node --test Tests/run-pi-tests.ts"
 description = "Test the Antigravity hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_agy_hooks.py"
 
+[tasks."e2e:agy"]
+description = "Run local-mock E2E suite against installed agy CLI"
+run = "python3 scripts/e2e/run_agy.py"
+
 [tasks."test:claude"]
 description = "Test the Claude Code hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_claude_hooks.py"
