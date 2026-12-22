@@ -7,7 +7,6 @@ final class HoverPopoverController {
     private var panel: NSPanel?
     private var hideWorkItem: DispatchWorkItem?
     private var isPointerInCard = false
-    private var currentStatus: LightStatus?
     private(set) var isShowingWorking = false
 
     private let onSelectEvent: (StatusEvent) -> Void
@@ -17,7 +16,7 @@ final class HoverPopoverController {
     init(
         onSelectEvent: @escaping (StatusEvent) -> Void,
         onSelectWorkingSession: @escaping (WorkingSession) -> Void,
-        onDismissWorkingSession: @escaping (WorkingSession) -> Void = { _ in }
+        onDismissWorkingSession: @escaping (WorkingSession) -> Void
     ) {
         self.onSelectEvent = onSelectEvent
         self.onSelectWorkingSession = onSelectWorkingSession
@@ -32,11 +31,6 @@ final class HoverPopoverController {
         lightIndex: Int,
         theme: WidgetTheme
     ) {
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        currentStatus = status
-        isShowingWorking = false
-
         let contentView = HoverCardView(
             status: status,
             events: events,
@@ -45,61 +39,32 @@ final class HoverPopoverController {
                 self?.hideImmediately()
                 self?.onSelectEvent(event)
             },
-            onHoverCard: { [weak self] hovering in
-                self?.isPointerInCard = hovering
-                if !hovering {
-                    self?.scheduleHide()
-                } else {
-                    self?.hideWorkItem?.cancel()
-                    self?.hideWorkItem = nil
-                }
-            }
+            onHoverCard: { [weak self] in self?.cardHoverChanged($0) }
         )
 
-        let hosting = NSHostingController(rootView: contentView)
-        hosting.view.layoutSubtreeIfNeeded()
-        let fittingSize = hosting.view.fittingSize
-        let width = max(200, min(300, fittingSize.width))
-        let height = max(44, fittingSize.height)
-
-        let panel = ensurePanel()
-        panel.contentViewController = hosting
-
-        let screenFrame =
-            NSScreen.screens.first(where: { $0.frame.intersects(pillFrame) })?.visibleFrame
-            ?? NSScreen.main?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-
-        let gap: CGFloat = 6
-        var originX: CGFloat
-        var originY: CGFloat
-
-        if format == .horizontal {
-            // Place above or below the horizontal pill, aligned over the hovered LED
-            let stepWidth = pillFrame.width / 4.0
-            let ledMidX = pillFrame.minX + (CGFloat(lightIndex) + 0.5) * stepWidth
-            originX = ledMidX - width / 2.0
-            let placeBelow = pillFrame.midY > screenFrame.midY
-            originY = placeBelow ? (pillFrame.minY - height - gap) : (pillFrame.maxY + gap)
-        } else {
+        present(contentView, minSize: NSSize(width: 200, height: 44), working: false, near: pillFrame) {
+            width, height, screenFrame in
+            let gap: CGFloat = 6
+            if format == .horizontal {
+                // Place above or below the horizontal pill, aligned over the hovered LED
+                let stepWidth = pillFrame.width / 4.0
+                let ledMidX = pillFrame.minX + (CGFloat(lightIndex) + 0.5) * stepWidth
+                let placeBelow = pillFrame.midY > screenFrame.midY
+                return NSPoint(
+                    x: ledMidX - width / 2.0,
+                    y: placeBelow ? (pillFrame.minY - height - gap) : (pillFrame.maxY + gap)
+                )
+            }
             // Place beside the vertical/grid/star widget (left side if on right half of screen, else right)
             let placeOnLeft = pillFrame.midX > screenFrame.midX
-            originX = placeOnLeft ? (pillFrame.minX - width - gap) : (pillFrame.maxX + gap)
-
+            let x = placeOnLeft ? (pillFrame.minX - width - gap) : (pillFrame.maxX + gap)
             if format == .vertical {
                 let stepHeight = pillFrame.height / 4.0
                 let ledMidY = pillFrame.maxY - (CGFloat(lightIndex) + 0.5) * stepHeight
-                originY = ledMidY - height / 2.0
-            } else {
-                originY = pillFrame.midY - height / 2.0
+                return NSPoint(x: x, y: ledMidY - height / 2.0)
             }
+            return NSPoint(x: x, y: pillFrame.midY - height / 2.0)
         }
-
-        originX = max(screenFrame.minX + 8, min(originX, screenFrame.maxX - width - 8))
-        originY = max(screenFrame.minY + 8, min(originY, screenFrame.maxY - height - 8))
-
-        panel.setFrame(NSRect(x: originX, y: originY, width: width, height: height), display: true)
-        panel.orderFrontRegardless()
     }
 
     func showWorking(
@@ -113,11 +78,6 @@ final class HoverPopoverController {
             return
         }
 
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        currentStatus = nil
-        isShowingWorking = true
-
         let contentView = WorkingHoverCardView(
             sessions: sessions,
             theme: theme,
@@ -129,54 +89,64 @@ final class HoverPopoverController {
                 self?.hideImmediately()
                 self?.onDismissWorkingSession(session)
             },
-            onHoverCard: { [weak self] hovering in
-                self?.isPointerInCard = hovering
-                if !hovering {
-                    self?.scheduleHide()
-                } else {
-                    self?.hideWorkItem?.cancel()
-                    self?.hideWorkItem = nil
-                }
-            }
+            onHoverCard: { [weak self] in self?.cardHoverChanged($0) }
         )
 
-        let hosting = NSHostingController(rootView: contentView)
+        present(contentView, minSize: NSSize(width: 210, height: 52), working: true, near: pillFrame) {
+            width, height, screenFrame in
+            let gap: CGFloat = 6
+            if format == .horizontal {
+                let placeBelow = pillFrame.midY > screenFrame.midY
+                return NSPoint(
+                    x: pillFrame.minX,
+                    y: placeBelow ? (pillFrame.minY - height - gap) : (pillFrame.maxY + gap)
+                )
+            }
+            let placeOnLeft = pillFrame.midX > screenFrame.midX
+            let x = placeOnLeft ? (pillFrame.minX - width - gap) : (pillFrame.maxX + gap)
+            let y = format == .star ? pillFrame.midY - height / 2.0 : pillFrame.maxY - height - 6
+            return NSPoint(x: x, y: y)
+        }
+    }
+
+    /// Measures `view`, then places the card at `origin(width, height, screenVisibleFrame)`,
+    /// clamped inside the visible frame of the screen showing the widget.
+    private func present<Content: View>(
+        _ view: Content,
+        minSize: NSSize,
+        working: Bool,
+        near pillFrame: NSRect,
+        origin: (CGFloat, CGFloat, NSRect) -> NSPoint
+    ) {
+        hideWorkItem?.cancel()
+        hideWorkItem = nil
+        isShowingWorking = working
+
+        let hosting = NSHostingController(rootView: view)
         hosting.view.layoutSubtreeIfNeeded()
         let fittingSize = hosting.view.fittingSize
-        let width = max(210, min(300, fittingSize.width))
-        let height = max(52, fittingSize.height)
+        let size = NSSize(
+            width: max(minSize.width, min(300, fittingSize.width)),
+            height: max(minSize.height, fittingSize.height)
+        )
 
         let panel = ensurePanel()
         panel.contentViewController = hosting
 
-        let screenFrame =
-            NSScreen.screens.first(where: { $0.frame.intersects(pillFrame) })?.visibleFrame
-            ?? NSScreen.main?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-
-        let gap: CGFloat = 6
-        var originX: CGFloat
-        var originY: CGFloat
-
-        if format == .horizontal {
-            originX = pillFrame.minX
-            let placeBelow = pillFrame.midY > screenFrame.midY
-            originY = placeBelow ? (pillFrame.minY - height - gap) : (pillFrame.maxY + gap)
-        } else {
-            let placeOnLeft = pillFrame.midX > screenFrame.midX
-            originX = placeOnLeft ? (pillFrame.minX - width - gap) : (pillFrame.maxX + gap)
-            if format == .star {
-                originY = pillFrame.midY - height / 2.0
-            } else {
-                originY = pillFrame.maxY - height - 6
-            }
-        }
-
-        originX = max(screenFrame.minX + 8, min(originX, screenFrame.maxX - width - 8))
-        originY = max(screenFrame.minY + 8, min(originY, screenFrame.maxY - height - 8))
-
-        panel.setFrame(NSRect(x: originX, y: originY, width: width, height: height), display: true)
+        let screenFrame = NSScreen.visibleFrame(for: pillFrame)
+        let clamped = clampOrigin(origin(size.width, size.height, screenFrame), size: size, within: screenFrame)
+        panel.setFrame(NSRect(origin: clamped, size: size), display: true)
         panel.orderFrontRegardless()
+    }
+
+    private func cardHoverChanged(_ hovering: Bool) {
+        isPointerInCard = hovering
+        if hovering {
+            hideWorkItem?.cancel()
+            hideWorkItem = nil
+        } else {
+            scheduleHide()
+        }
     }
 
     func scheduleHide() {
@@ -193,30 +163,52 @@ final class HoverPopoverController {
         hideWorkItem?.cancel()
         hideWorkItem = nil
         isPointerInCard = false
-        currentStatus = nil
         isShowingWorking = false
         panel?.orderOut(nil)
     }
 
     private func ensurePanel() -> NSPanel {
-        if let existing = panel {
-            return existing
+        if let panel {
+            return panel
         }
-        let p = NonActivatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 200, height: 60),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
+        let panel = NonActivatingPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), hasShadow: true)
+        self.panel = panel
+        return panel
+    }
+}
+
+extension View {
+    /// Rounded translucent card background shared by the hover cards.
+    func hoverCardChrome(isLight: Bool) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(
+                    isLight
+                        ? Color(nsColor: NSColor(calibratedWhite: 0.97, alpha: 0.96))
+                        : Color(nsColor: NSColor(calibratedWhite: 0.10, alpha: 0.94))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(isLight ? Color.black.opacity(0.14) : Color.white.opacity(0.15), lineWidth: 1)
+                )
         )
-        p.isFloatingPanel = true
-        p.level = .statusBar
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.hidesOnDeactivate = false
-        self.panel = p
-        return p
+    }
+}
+
+/// Tinted capsule with the agent name.
+private struct AgentBadge: View {
+    let agent: String
+    let tint: Color
+    let isLight: Bool
+
+    var body: some View {
+        Text(agent)
+            .font(.system(size: 11.5, weight: .semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tint.opacity(isLight ? 0.16 : 0.22))
+            .foregroundStyle(tint)
+            .clipShape(Capsule())
     }
 }
 
@@ -235,12 +227,6 @@ struct HoverCardView: View {
     private var detailText: Color { isLight ? Color.black.opacity(0.58) : Color.white.opacity(0.70) }
     private var mutedText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.52) }
     private var badgeTint: Color { isLight ? status.lightThemeAccent : status.swiftUIColor }
-    private var cardFill: Color {
-        isLight
-            ? Color(nsColor: NSColor(calibratedWhite: 0.97, alpha: 0.96))
-            : Color(nsColor: NSColor(calibratedWhite: 0.10, alpha: 0.94))
-    }
-    private var cardBorder: Color { isLight ? Color.black.opacity(0.14) : Color.white.opacity(0.15) }
     private var dividerColor: Color { isLight ? Color.black.opacity(0.10) : Color.white.opacity(0.14) }
 
     var body: some View {
@@ -279,13 +265,7 @@ struct HoverCardView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
-                                    Text(event.agent)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(badgeTint.opacity(isLight ? 0.16 : 0.22))
-                                        .foregroundStyle(badgeTint)
-                                        .clipShape(Capsule())
+                                    AgentBadge(agent: event.agent, tint: badgeTint, isLight: isLight)
 
                                     Text(event.project)
                                         .font(.system(size: 13, weight: .semibold))
@@ -326,14 +306,7 @@ struct HoverCardView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(minWidth: 200, maxWidth: 300, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(cardFill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(cardBorder, lineWidth: 1)
-                )
-        )
+        .hoverCardChrome(isLight: isLight)
         .onHover { hovering in
             onHoverCard(hovering)
         }
@@ -350,7 +323,6 @@ struct HoverCardView: View {
 }
 
 struct WorkingHoverCardView: View {
-    private static let workingOrange = Color(red: 1.0, green: 0.56, blue: 0.14)
     private static let lightWorkingOrange = Color(red: 0.78, green: 0.36, blue: 0.0)
 
     @Environment(\.colorScheme) private var colorScheme
@@ -365,13 +337,7 @@ struct WorkingHoverCardView: View {
     private var primaryText: Color { isLight ? Color.black.opacity(0.88) : .white }
     private var secondaryText: Color { isLight ? Color.black.opacity(0.62) : Color.white.opacity(0.72) }
     private var mutedText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.55) }
-    private var badgeTint: Color { isLight ? Self.lightWorkingOrange : Self.workingOrange }
-    private var cardFill: Color {
-        isLight
-            ? Color(nsColor: NSColor(calibratedWhite: 0.97, alpha: 0.96))
-            : Color(nsColor: NSColor(calibratedWhite: 0.10, alpha: 0.94))
-    }
-    private var cardBorder: Color { isLight ? Color.black.opacity(0.14) : Color.white.opacity(0.15) }
+    private var badgeTint: Color { isLight ? Self.lightWorkingOrange : Color.workingOrange }
     private var dividerColor: Color { isLight ? Color.black.opacity(0.10) : Color.white.opacity(0.14) }
 
     var body: some View {
@@ -379,9 +345,9 @@ struct WorkingHoverCardView: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 7) {
                     Circle()
-                        .fill(Self.workingOrange)
+                        .fill(Color.workingOrange)
                         .frame(width: 9, height: 9)
-                        .shadow(color: Self.workingOrange.opacity(0.85), radius: 3)
+                        .shadow(color: Color.workingOrange.opacity(0.85), radius: 3)
 
                     Text("Working")
                         .font(.system(size: 14, weight: .semibold))
@@ -405,13 +371,7 @@ struct WorkingHoverCardView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
-                                        Text(session.agent)
-                                            .font(.system(size: 11.5, weight: .semibold))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(badgeTint.opacity(isLight ? 0.16 : 0.22))
-                                            .foregroundStyle(badgeTint)
-                                            .clipShape(Capsule())
+                                        AgentBadge(agent: session.agent, tint: badgeTint, isLight: isLight)
 
                                         Text(session.project)
                                             .font(.system(size: 13, weight: .semibold))
@@ -461,14 +421,7 @@ struct WorkingHoverCardView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(minWidth: 210, maxWidth: 300, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(cardFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .stroke(cardBorder, lineWidth: 1)
-                    )
-            )
+            .hoverCardChrome(isLight: isLight)
             .onHover { hovering in
                 onHoverCard(hovering)
             }

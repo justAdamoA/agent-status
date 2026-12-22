@@ -4,139 +4,61 @@ import Foundation
 
 @MainActor
 final class StatusStore: ObservableObject {
-    private static let widgetFormatKey = "AgentStatus.WidgetFormat"
-    private static let pillSizeKey = "AgentStatus.PillSize"
-    private static let audioVolumeKey = "AgentStatus.AudioVolume"
-    private static let audioStyleKey = "AgentStatus.AudioStyle"
-    private static let audioMutedKey = "AgentStatus.AudioMuted"
-    private static let quietModeEnabledKey = "AgentStatus.QuietModeEnabled"
-    private static let quietModeUntilKey = "AgentStatus.QuietModeUntil"
-    private static let workingBorderStyleKey = "AgentStatus.WorkingBorderStyle"
-    private static let baseBorderStyleKey = "AgentStatus.BaseBorderStyle"
-    private static let baseBorderIntensityKey = "AgentStatus.BaseBorderIntensity"
-    private static let baseBorderColorKey = "AgentStatus.BaseBorderColor"
-    private static let workingTimeoutKey = "AgentStatus.WorkingTimeout"
-    private static let lightGlowStyleKey = "AgentStatus.LightGlowStyle"
-    private static let widgetThemeKey = "AgentStatus.WidgetTheme"
-    private static let showLEDSymbolsKey = "AgentStatus.ShowLEDSymbols"
-    private static let passiveWatcherEnabledKey = "AgentStatus.PassiveWatcherEnabled"
-    private static let notificationsEnabledKey = "AgentStatus.NotificationsEnabled"
-    private static let notificationTypesKey = "AgentStatus.NotificationTypes"
+    /// UserDefaults keys. Names and stored value formats are persisted, so never rename them.
+    private enum Key: String {
+        case widgetFormat = "AgentStatus.WidgetFormat"
+        case pillSize = "AgentStatus.PillSize"
+        case audioVolume = "AgentStatus.AudioVolume"
+        case audioStyle = "AgentStatus.AudioStyle"
+        case audioMuted = "AgentStatus.AudioMuted"
+        /// Obsolete: replaced by `quietModeUntil` (`.distantFuture` = until turned off). Migrated on load.
+        case quietModeEnabled = "AgentStatus.QuietModeEnabled"
+        case quietModeUntil = "AgentStatus.QuietModeUntil"
+        case workingBorderStyle = "AgentStatus.WorkingBorderStyle"
+        case baseBorderStyle = "AgentStatus.BaseBorderStyle"
+        case baseBorderIntensity = "AgentStatus.BaseBorderIntensity"
+        case baseBorderColor = "AgentStatus.BaseBorderColor"
+        case workingTimeout = "AgentStatus.WorkingTimeout"
+        case lightGlowStyle = "AgentStatus.LightGlowStyle"
+        case widgetTheme = "AgentStatus.WidgetTheme"
+        case showLEDSymbols = "AgentStatus.ShowLEDSymbols"
+        case passiveWatcherEnabled = "AgentStatus.PassiveWatcherEnabled"
+        case notificationsEnabled = "AgentStatus.NotificationsEnabled"
+        case notificationTypes = "AgentStatus.NotificationTypes"
+    }
 
     private let defaults: UserDefaults
 
-    @Published var widgetFormat: WidgetFormat {
-        didSet {
-            defaults.set(widgetFormat.rawValue, forKey: Self.widgetFormatKey)
-        }
-    }
-
-    @Published var pillSize: PillSize {
-        didSet {
-            defaults.set(pillSize.rawValue, forKey: Self.pillSizeKey)
-        }
-    }
-
-    @Published var audioVolume: AudioVolume {
-        didSet {
-            defaults.set(audioVolume.rawValue, forKey: Self.audioVolumeKey)
-        }
-    }
-
-    @Published var audioStyle: AudioStyle {
-        didSet {
-            defaults.set(audioStyle.rawValue, forKey: Self.audioStyleKey)
-        }
-    }
-
-    @Published var isAudioMuted: Bool {
-        didSet {
-            defaults.set(isAudioMuted, forKey: Self.audioMutedKey)
-        }
-    }
-
-    @Published private(set) var isQuietModeEnabled: Bool {
-        didSet {
-            defaults.set(isQuietModeEnabled, forKey: Self.quietModeEnabledKey)
-        }
-    }
-
+    @Published var widgetFormat: WidgetFormat { didSet { save(widgetFormat.rawValue, .widgetFormat) } }
+    @Published var pillSize: PillSize { didSet { save(pillSize.rawValue, .pillSize) } }
+    @Published var audioVolume: AudioVolume { didSet { save(audioVolume.rawValue, .audioVolume) } }
+    @Published var audioStyle: AudioStyle { didSet { save(audioStyle.rawValue, .audioStyle) } }
+    @Published var isAudioMuted: Bool { didSet { save(isAudioMuted, .audioMuted) } }
+    /// When Quiet Mode ends: `nil` = off, `.distantFuture` = until turned off.
     @Published private(set) var quietModeUntil: Date? {
-        didSet {
-            if let until = quietModeUntil {
-                defaults.set(until.timeIntervalSince1970, forKey: Self.quietModeUntilKey)
-            } else {
-                defaults.removeObject(forKey: Self.quietModeUntilKey)
-            }
-        }
+        didSet { save(quietModeUntil?.timeIntervalSince1970, .quietModeUntil) }
     }
-
-    @Published var workingBorderStyle: WorkingBorderStyle {
-        didSet {
-            defaults.set(workingBorderStyle.rawValue, forKey: Self.workingBorderStyleKey)
-        }
+    @Published var workingBorderStyle: BorderStyle {
+        didSet { save(workingBorderStyle.rawValue, .workingBorderStyle) }
     }
-
-    @Published var baseBorderStyle: BaseBorderStyle {
-        didSet {
-            defaults.set(baseBorderStyle.rawValue, forKey: Self.baseBorderStyleKey)
-        }
-    }
-
+    @Published var baseBorderStyle: BorderStyle { didSet { save(baseBorderStyle.rawValue, .baseBorderStyle) } }
     @Published var baseBorderIntensity: BaseBorderIntensity {
-        didSet {
-            defaults.set(baseBorderIntensity.rawValue, forKey: Self.baseBorderIntensityKey)
-        }
+        didSet { save(baseBorderIntensity.rawValue, .baseBorderIntensity) }
     }
-
-    @Published var baseBorderColor: BaseBorderColor {
-        didSet {
-            defaults.set(baseBorderColor.rawValue, forKey: Self.baseBorderColorKey)
-        }
-    }
-
+    @Published var baseBorderColor: BaseBorderColor { didSet { save(baseBorderColor.rawValue, .baseBorderColor) } }
     @Published var workingTimeout: WorkingTimeout {
         didSet {
-            defaults.set(workingTimeout.rawValue, forKey: Self.workingTimeoutKey)
+            save(workingTimeout.rawValue, .workingTimeout)
             pruneStaleWorkingSessions()
         }
     }
-
-    @Published var lightGlowStyle: LightGlowStyle {
-        didSet {
-            defaults.set(lightGlowStyle.rawValue, forKey: Self.lightGlowStyleKey)
-        }
-    }
-
-    @Published var widgetTheme: WidgetTheme {
-        didSet {
-            defaults.set(widgetTheme.rawValue, forKey: Self.widgetThemeKey)
-        }
-    }
-
-    @Published var showLEDSymbols: Bool {
-        didSet {
-            defaults.set(showLEDSymbols, forKey: Self.showLEDSymbolsKey)
-        }
-    }
-
-    @Published var passiveWatcherEnabled: Bool {
-        didSet {
-            defaults.set(passiveWatcherEnabled, forKey: Self.passiveWatcherEnabledKey)
-        }
-    }
-
-    @Published var notificationsEnabled: Bool {
-        didSet {
-            defaults.set(notificationsEnabled, forKey: Self.notificationsEnabledKey)
-        }
-    }
-
+    @Published var lightGlowStyle: LightGlowStyle { didSet { save(lightGlowStyle.rawValue, .lightGlowStyle) } }
+    @Published var widgetTheme: WidgetTheme { didSet { save(widgetTheme.rawValue, .widgetTheme) } }
+    @Published var showLEDSymbols: Bool { didSet { save(showLEDSymbols, .showLEDSymbols) } }
+    @Published var passiveWatcherEnabled: Bool { didSet { save(passiveWatcherEnabled, .passiveWatcherEnabled) } }
+    @Published var notificationsEnabled: Bool { didSet { save(notificationsEnabled, .notificationsEnabled) } }
     @Published var enabledNotificationTypes: Set<LightStatus> {
-        didSet {
-            let raw = enabledNotificationTypes.map(\.rawValue).sorted()
-            defaults.set(raw, forKey: Self.notificationTypesKey)
-        }
+        didSet { save(enabledNotificationTypes.map(\.rawValue).sorted(), .notificationTypes) }
     }
 
     @Published private(set) var eventsByStatus: [LightStatus: [StatusEvent]] = [
@@ -156,133 +78,25 @@ final class StatusStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let savedFormat = defaults.string(forKey: Self.widgetFormatKey),
-            let parsedFormat = WidgetFormat(rawValue: savedFormat)
-        {
-            self.widgetFormat = parsedFormat
-        } else {
-            self.widgetFormat = .vertical
-        }
-
-        if let saved = defaults.string(forKey: Self.pillSizeKey),
-            let parsed = PillSize(rawValue: saved)
-        {
-            self.pillSize = parsed
-        } else {
-            self.pillSize = .medium
-        }
-
-        if defaults.object(forKey: Self.audioVolumeKey) != nil,
-            let parsedVol = AudioVolume(rawValue: defaults.integer(forKey: Self.audioVolumeKey))
-        {
-            self.audioVolume = parsedVol
-        } else {
-            self.audioVolume = .high
-        }
-
-        if let savedStyle = defaults.string(forKey: Self.audioStyleKey),
-            let parsedStyle = AudioStyle(rawValue: savedStyle)
-        {
-            self.audioStyle = parsedStyle
-        } else {
-            self.audioStyle = .different
-        }
-
-        self.isAudioMuted = defaults.bool(forKey: Self.audioMutedKey)
-
-        let savedQuietEnabled = defaults.bool(forKey: Self.quietModeEnabledKey)
-        let savedQuietUntilTs = defaults.double(forKey: Self.quietModeUntilKey)
-        let savedQuietUntil: Date? = savedQuietUntilTs > 0 ? Date(timeIntervalSince1970: savedQuietUntilTs) : nil
-        if savedQuietEnabled, let until = savedQuietUntil, until <= Date() {
-            // Expired while app was closed
-            self.isQuietModeEnabled = false
-            self.quietModeUntil = nil
-            defaults.set(false, forKey: Self.quietModeEnabledKey)
-            defaults.removeObject(forKey: Self.quietModeUntilKey)
-        } else {
-            self.isQuietModeEnabled = savedQuietEnabled
-            self.quietModeUntil = savedQuietEnabled ? savedQuietUntil : nil
-        }
-
-        if let savedBorder = defaults.string(forKey: Self.workingBorderStyleKey),
-            let parsedBorder = WorkingBorderStyle(rawValue: savedBorder)
-        {
-            self.workingBorderStyle = parsedBorder
-        } else {
-            self.workingBorderStyle = .pulsing
-        }
-
-        if let savedBaseBorder = defaults.string(forKey: Self.baseBorderStyleKey),
-            let parsedBaseBorder = BaseBorderStyle(rawValue: savedBaseBorder)
-        {
-            self.baseBorderStyle = parsedBaseBorder
-        } else {
-            self.baseBorderStyle = .off
-        }
-
-        if let savedBaseIntensity = defaults.string(forKey: Self.baseBorderIntensityKey),
-            let parsedBaseIntensity = BaseBorderIntensity(rawValue: savedBaseIntensity)
-        {
-            self.baseBorderIntensity = parsedBaseIntensity
-        } else {
-            self.baseBorderIntensity = .subtle
-        }
-
-        if let savedBaseColor = defaults.string(forKey: Self.baseBorderColorKey),
-            let parsedBaseColor = BaseBorderColor(rawValue: savedBaseColor)
-        {
-            self.baseBorderColor = parsedBaseColor
-        } else {
-            self.baseBorderColor = .blue
-        }
-
-        if defaults.object(forKey: Self.workingTimeoutKey) != nil,
-            let parsedTimeout = WorkingTimeout(rawValue: defaults.integer(forKey: Self.workingTimeoutKey))
-        {
-            self.workingTimeout = parsedTimeout
-        } else {
-            self.workingTimeout = .fiveMinutes
-        }
-
-        if let savedGlow = defaults.string(forKey: Self.lightGlowStyleKey),
-            let parsedGlow = LightGlowStyle(rawValue: savedGlow)
-        {
-            self.lightGlowStyle = parsedGlow
-        } else {
-            self.lightGlowStyle = .pulsing
-        }
-
-        if let savedTheme = defaults.string(forKey: Self.widgetThemeKey),
-            let parsedTheme = WidgetTheme(rawValue: savedTheme)
-        {
-            self.widgetTheme = parsedTheme
-        } else {
-            self.widgetTheme = .dark
-        }
-
-        if defaults.object(forKey: Self.showLEDSymbolsKey) != nil {
-            self.showLEDSymbols = defaults.bool(forKey: Self.showLEDSymbolsKey)
-        } else {
-            self.showLEDSymbols = true
-        }
-
-        if defaults.object(forKey: Self.passiveWatcherEnabledKey) != nil {
-            self.passiveWatcherEnabled = defaults.bool(forKey: Self.passiveWatcherEnabledKey)
-        } else {
-            self.passiveWatcherEnabled = true
-        }
-
-        if defaults.object(forKey: Self.notificationsEnabledKey) != nil {
-            self.notificationsEnabled = defaults.bool(forKey: Self.notificationsEnabledKey)
-        } else {
-            self.notificationsEnabled = true
-        }
-
-        if let savedTypes = defaults.stringArray(forKey: Self.notificationTypesKey) {
-            self.enabledNotificationTypes = Set(savedTypes.compactMap { LightStatus(rawValue: $0) })
-        } else {
-            self.enabledNotificationTypes = Set(LightStatus.allCases)
-        }
+        widgetFormat = Self.load(defaults, .widgetFormat, .vertical)
+        pillSize = Self.load(defaults, .pillSize, .medium)
+        audioVolume = Self.load(defaults, .audioVolume, .high)
+        audioStyle = Self.load(defaults, .audioStyle, .different)
+        isAudioMuted = Self.load(defaults, .audioMuted, false)
+        quietModeUntil = Self.loadQuietModeUntil(defaults)
+        workingBorderStyle = Self.load(defaults, .workingBorderStyle, .pulsing)
+        baseBorderStyle = Self.load(defaults, .baseBorderStyle, .off)
+        baseBorderIntensity = Self.load(defaults, .baseBorderIntensity, .subtle)
+        baseBorderColor = Self.load(defaults, .baseBorderColor, .blue)
+        workingTimeout = Self.load(defaults, .workingTimeout, .fiveMinutes)
+        lightGlowStyle = Self.load(defaults, .lightGlowStyle, .pulsing)
+        widgetTheme = Self.load(defaults, .widgetTheme, .dark)
+        showLEDSymbols = Self.load(defaults, .showLEDSymbols, true)
+        passiveWatcherEnabled = Self.load(defaults, .passiveWatcherEnabled, true)
+        notificationsEnabled = Self.load(defaults, .notificationsEnabled, true)
+        enabledNotificationTypes =
+            defaults.stringArray(forKey: Key.notificationTypes.rawValue)
+            .map { Set($0.compactMap(LightStatus.init(rawValue:))) } ?? Set(LightStatus.allCases)
 
         // Periodically expire stale working sessions (e.g. if an agent process crashed or was killed)
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -294,12 +108,56 @@ final class StatusStore: ObservableObject {
         scheduleQuietModeExpiryIfNeeded()
     }
 
-    var isQuietModeActive: Bool {
-        guard isQuietModeEnabled else { return false }
-        if let until = quietModeUntil, until <= Date() {
-            return false
+    // MARK: - Preference persistence
+
+    private func save(_ value: Any?, _ key: Key) {
+        if let value {
+            defaults.set(value, forKey: key.rawValue)
+        } else {
+            defaults.removeObject(forKey: key.rawValue)
         }
-        return true
+    }
+
+    private static func load<E: RawRepresentable>(_ defaults: UserDefaults, _ key: Key, _ fallback: E) -> E
+    where E.RawValue == String {
+        defaults.string(forKey: key.rawValue).flatMap(E.init(rawValue:)) ?? fallback
+    }
+
+    private static func load<E: RawRepresentable>(_ defaults: UserDefaults, _ key: Key, _ fallback: E) -> E
+    where E.RawValue == Int {
+        guard defaults.object(forKey: key.rawValue) != nil else { return fallback }
+        return E(rawValue: defaults.integer(forKey: key.rawValue)) ?? fallback
+    }
+
+    private static func load(_ defaults: UserDefaults, _ key: Key, _ fallback: Bool) -> Bool {
+        defaults.object(forKey: key.rawValue) != nil ? defaults.bool(forKey: key.rawValue) : fallback
+    }
+
+    /// Loads (and re-persists) the Quiet Mode end date, migrating the obsolete enabled flag and dropping expired dates.
+    private static func loadQuietModeUntil(_ defaults: UserDefaults) -> Date? {
+        let ts = defaults.double(forKey: Key.quietModeUntil.rawValue)
+        var until: Date? = ts > 0 ? Date(timeIntervalSince1970: ts) : nil
+        let legacyKey = Key.quietModeEnabled.rawValue
+        if defaults.object(forKey: legacyKey) != nil {
+            // Old schema: the date only counted while enabled; enabled with no date meant "until turned off".
+            until = defaults.bool(forKey: legacyKey) ? (until ?? .distantFuture) : nil
+            defaults.removeObject(forKey: legacyKey)
+        }
+        if let date = until, date <= Date() {
+            until = nil
+        }
+        if let until {
+            defaults.set(until.timeIntervalSince1970, forKey: Key.quietModeUntil.rawValue)
+        } else {
+            defaults.removeObject(forKey: Key.quietModeUntil.rawValue)
+        }
+        return until
+    }
+
+    // MARK: - Audio & Quiet Mode
+
+    var isQuietModeActive: Bool {
+        quietModeUntil.map { $0 > Date() } ?? false
     }
 
     var isAudioEffectivelyMuted: Bool {
@@ -310,26 +168,19 @@ final class StatusStore: ObservableObject {
         isAudioMuted.toggle()
     }
 
+    /// Turns Quiet Mode on (for `durationSeconds`, or until turned off when nil) or off.
     func setQuietMode(enabled: Bool, durationSeconds: TimeInterval? = nil) {
-        quietModeTimer?.cancel()
-        quietModeTimer = nil
-        if enabled {
-            isQuietModeEnabled = true
-            quietModeUntil = durationSeconds.map { Date().addingTimeInterval($0) }
-            scheduleQuietModeExpiryIfNeeded()
-        } else {
-            isQuietModeEnabled = false
-            quietModeUntil = nil
-        }
+        quietModeUntil = enabled ? durationSeconds.map { Date().addingTimeInterval($0) } ?? .distantFuture : nil
+        scheduleQuietModeExpiryIfNeeded()
     }
 
     func toggleQuietMode() {
-        setQuietMode(enabled: !isQuietModeActive, durationSeconds: nil)
+        setQuietMode(enabled: !isQuietModeActive)
     }
 
     var quietModeStatusSuffix: String? {
-        guard isQuietModeActive else { return nil }
-        guard let until = quietModeUntil else { return "On" }
+        guard isQuietModeActive, let until = quietModeUntil else { return nil }
+        guard until != .distantFuture else { return "On" }
         let remaining = max(1, Int(ceil(until.timeIntervalSinceNow / 60.0)))
         if remaining >= 60 {
             let hours = remaining / 60
@@ -342,22 +193,22 @@ final class StatusStore: ObservableObject {
     private func scheduleQuietModeExpiryIfNeeded() {
         quietModeTimer?.cancel()
         quietModeTimer = nil
-        guard isQuietModeEnabled, let until = quietModeUntil else { return }
+        guard let until = quietModeUntil, until != .distantFuture else { return }
         let delay = until.timeIntervalSinceNow
         if delay <= 0 {
-            isQuietModeEnabled = false
             quietModeUntil = nil
             return
         }
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.isQuietModeEnabled = false
             self.quietModeUntil = nil
             self.quietModeTimer = nil
         }
         quietModeTimer = item
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
+
+    // MARK: - Lights & working sessions
 
     var isWorking: Bool {
         !workingSessions.isEmpty
@@ -367,60 +218,55 @@ final class StatusStore: ObservableObject {
         workingSessions.values.sorted { $0.startedAt < $1.startedAt }
     }
 
-    var hasAnyActive: Bool {
-        LightStatus.allCases.contains { !(eventsByStatus[$0]?.isEmpty ?? true) }
-    }
-
     var activeStatuses: Set<LightStatus> {
-        Set(LightStatus.allCases.filter { !(eventsByStatus[$0]?.isEmpty ?? true) })
+        Set(LightStatus.allCases.filter(isLit))
     }
 
     func events(for status: LightStatus) -> [StatusEvent] {
-        eventsByStatus[status] ?? []
+        eventsByStatus[status, default: []]
     }
 
     func isLit(_ status: LightStatus) -> Bool {
-        !(eventsByStatus[status]?.isEmpty ?? true)
+        !events(for: status).isEmpty
     }
 
     func handle(_ request: IPCRequest) -> IPCResponse {
+        func reply(_ message: String? = nil) -> IPCResponse {
+            IPCResponse(ok: true, message: message, active: snapshot(), working: sortedWorkingSessions)
+        }
+
+        // Session-changing requests mark their conversation as hook-managed so the passive watcher yields.
+        let convId = request.conversationId.nonBlank
+        let marksHookManaged =
+            switch request.action {
+            case .workingStart, .workingStop: true
+            case .set: request.status != nil
+            case .ping, .status, .clear: false
+            }
+        if let convId, marksHookManaged {
+            hookManagedSessionIds.insert(convId)
+        }
+
         switch request.action {
         case .ping:
-            return IPCResponse(ok: true, message: "pong", active: snapshot(), working: sortedWorkingSessions)
+            return reply("pong")
 
         case .status:
-            return IPCResponse(ok: true, active: snapshot(), working: sortedWorkingSessions)
+            return reply()
 
         case .workingStart:
             let agent = request.agent ?? "agent"
             let project = request.project ?? "workspace"
-            let sessionId = nonEmpty(request.conversationId) ?? "\(agent):\(project)"
-            if let convId = nonEmpty(request.conversationId) {
-                hookManagedSessionIds.insert(convId)
-            }
-            startWorking(
-                id: sessionId,
-                agent: agent,
-                project: project,
-                focus: request.focus
-            )
-            return IPCResponse(
-                ok: true, message: "working \(sessionId)", active: snapshot(), working: sortedWorkingSessions)
+            let sessionId = convId ?? "\(agent):\(project)"
+            startWorking(id: sessionId, agent: agent, project: project, focus: request.focus)
+            return reply("working \(sessionId)")
 
         case .workingStop:
-            if let convId = nonEmpty(request.conversationId) {
-                hookManagedSessionIds.insert(convId)
-            }
-            stopWorking(id: nonEmpty(request.conversationId))
-            return IPCResponse(ok: true, message: "stopped working", active: snapshot(), working: sortedWorkingSessions)
+            stopWorking(id: convId)
+            return reply("stopped working")
 
         case .set:
-            guard let status = request.status else {
-                return IPCResponse(ok: false, message: "Missing status")
-            }
-            if let convId = nonEmpty(request.conversationId) {
-                hookManagedSessionIds.insert(convId)
-            }
+            guard let status = request.status else { return IPCResponse(ok: false, message: "Missing status") }
             let event = StatusEvent(
                 status: status,
                 agent: request.agent ?? "agent",
@@ -433,17 +279,14 @@ final class StatusStore: ObservableObject {
             )
             if let delay = request.delaySeconds, delay > 0 {
                 schedulePendingEvent(event, delay: delay)
-                return IPCResponse(
-                    ok: true, message: "scheduled \(status.rawValue)", active: snapshot(),
-                    working: sortedWorkingSessions)
+                return reply("scheduled \(status.rawValue)")
             }
             addEvent(event)
-            return IPCResponse(
-                ok: true, message: "set \(status.rawValue)", active: snapshot(), working: sortedWorkingSessions)
+            return reply("set \(status.rawValue)")
 
         case .clear:
             clear(status: request.status, conversationId: request.conversationId)
-            return IPCResponse(ok: true, message: "cleared", active: snapshot(), working: sortedWorkingSessions)
+            return reply("cleared")
         }
     }
 
@@ -453,7 +296,7 @@ final class StatusStore: ObservableObject {
         // Clear any prior finished/paused light for this exact conversation when work resumes,
         // plus matching ID-less events when using the default agent:project CLI identity.
         for key in LightStatus.allCases {
-            eventsByStatus[key]?.removeAll { event in
+            eventsByStatus[key, default: []].removeAll { event in
                 if event.conversationId == id {
                     return true
                 }
@@ -515,21 +358,19 @@ final class StatusStore: ObservableObject {
             cancelPendingEvents(matchingKey: convId)
             workingSessions.removeValue(forKey: convId)
             for key in LightStatus.allCases {
-                eventsByStatus[key]?.removeAll { $0.conversationId == convId }
+                eventsByStatus[key, default: []].removeAll { $0.conversationId == convId }
             }
         } else {
             cancelPendingEvents(matchingKey: "\(event.agent):\(event.project)")
             // Also clear default agent:project working key if present
             workingSessions.removeValue(forKey: "\(event.agent):\(event.project)")
             // Deduplicate identical (agent, project) on the same light
-            eventsByStatus[event.status]?.removeAll {
+            eventsByStatus[event.status, default: []].removeAll {
                 $0.conversationId == nil && $0.agent == event.agent && $0.project == event.project
             }
         }
 
-        var list = eventsByStatus[event.status] ?? []
-        list.insert(event, at: 0)
-        eventsByStatus[event.status] = list
+        eventsByStatus[event.status, default: []].insert(event, at: 0)
 
         if !silent {
             onEventAdded?(event)
@@ -540,11 +381,11 @@ final class StatusStore: ObservableObject {
         if let convId = conversationId, !convId.isEmpty {
             cancelPendingEvents(matchingKey: convId)
             if let status {
-                eventsByStatus[status]?.removeAll { $0.conversationId == convId }
+                eventsByStatus[status, default: []].removeAll { $0.conversationId == convId }
             } else {
                 workingSessions.removeValue(forKey: convId)
                 for key in LightStatus.allCases {
-                    eventsByStatus[key]?.removeAll { $0.conversationId == convId }
+                    eventsByStatus[key, default: []].removeAll { $0.conversationId == convId }
                 }
             }
             return
@@ -562,7 +403,7 @@ final class StatusStore: ObservableObject {
     }
 
     private func schedulePendingEvent(_ event: StatusEvent, delay: Double) {
-        let key = nonEmpty(event.conversationId) ?? "\(event.agent):\(event.project)"
+        let key = event.conversationId.nonBlank ?? "\(event.agent):\(event.project)"
         cancelPendingEvents(matchingKey: key)
 
         let item = DispatchWorkItem { [weak self] in
@@ -589,12 +430,9 @@ final class StatusStore: ObservableObject {
 
     @discardableResult
     func clickLight(_ status: LightStatus) -> FocusTarget? {
-        guard let list = eventsByStatus[status], !list.isEmpty else {
-            return nil
-        }
-        let target = list.first?.focus
+        guard let target = events(for: status).first else { return nil }
         eventsByStatus[status] = []
-        return target
+        return target.focus
     }
 
     func shouldNotify(for status: LightStatus) -> Bool {
@@ -612,7 +450,7 @@ final class StatusStore: ObservableObject {
     @discardableResult
     func clickEvent(id: String) -> FocusTarget? {
         for status in LightStatus.allCases {
-            if let event = eventsByStatus[status]?.first(where: { $0.id == id }) {
+            if let event = events(for: status).first(where: { $0.id == id }) {
                 return clickEvent(event)
             }
         }
@@ -621,19 +459,12 @@ final class StatusStore: ObservableObject {
 
     @discardableResult
     func clickEvent(_ event: StatusEvent) -> FocusTarget? {
-        eventsByStatus[event.status]?.removeAll { $0.id == event.id }
+        eventsByStatus[event.status, default: []].removeAll { $0.id == event.id }
         return event.focus
     }
 
     func snapshot() -> [String: [StatusEvent]] {
-        var result: [String: [StatusEvent]] = [:]
-        for status in LightStatus.allCases {
-            let list = eventsByStatus[status] ?? []
-            if !list.isEmpty {
-                result[status.rawValue] = list
-            }
-        }
-        return result
+        Dictionary(uniqueKeysWithValues: activeStatuses.map { ($0.rawValue, events(for: $0)) })
     }
 
     private func pruneStaleWorkingSessions() {
@@ -643,12 +474,5 @@ final class StatusStore: ObservableObject {
         if filtered.count != workingSessions.count {
             workingSessions = filtered
         }
-    }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else {
-            return nil
-        }
-        return v
     }
 }

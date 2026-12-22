@@ -19,14 +19,14 @@ public struct CodexEvent: Codable, Sendable {
 
     public init(json: [String: Any], timestamp: Double = Date().timeIntervalSince1970) {
         name = (json["hook_event_name"] as? String) ?? ""
-        turnId = CodexText.nonEmpty(json["turn_id"] as? String)
-        transcriptPath = CodexText.nonEmpty(json["transcript_path"] as? String)
-        toolName = CodexText.nonEmpty(json["tool_name"] as? String)
-        toolUseId = CodexText.nonEmpty(json["tool_use_id"] as? String)
-        agentId = CodexText.nonEmpty(json["agent_id"] as? String)
+        turnId = (json["turn_id"] as? String).nonBlank
+        transcriptPath = (json["transcript_path"] as? String).nonBlank
+        toolName = (json["tool_name"] as? String).nonBlank
+        toolUseId = (json["tool_use_id"] as? String).nonBlank
+        agentId = (json["agent_id"] as? String).nonBlank
         kind = json["kind"] as? String
         prompt = (json["prompt"] as? String).map { String($0.prefix(4096)) }
-        let lastReply = CodexText.nonEmpty(json["last_assistant_message"] as? String)
+        let lastReply = (json["last_assistant_message"] as? String).nonBlank
         reply = CodexText.summary(lastReply)
         replyIsQuestion = lastReply.map(AgyHookProcessor.textEndsWithQuestion) ?? false
         self.timestamp = timestamp
@@ -54,19 +54,9 @@ public struct CodexEvent: Codable, Sendable {
 public struct CodexQuestion: Codable, Equatable, Sendable {
     public var title: String
     public var options: [String]
-
-    public init(title: String, options: [String]) {
-        self.title = title
-        self.options = options
-    }
 }
 
 public enum CodexText {
-    public static func nonEmpty(_ value: String?) -> String? {
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
-        return value
-    }
-
     public static func summary(_ value: String?) -> String? {
         value.flatMap { AgyHookProcessor.summarizeSingleLine($0, maxLength: 140) }
     }
@@ -80,9 +70,9 @@ public enum CodexText {
         if let object = value as? [String: Any] {
             return extractError(object["message"], depth: depth + 1)
                 ?? extractError(object["error"], depth: depth + 1)
-                ?? nonEmpty(object["code"] as? String)
+                ?? (object["code"] as? String).nonBlank
         }
-        guard let text = nonEmpty(value as? String) else { return nil }
+        guard let text = (value as? String).nonBlank else { return nil }
         if text.utf8.count <= 65_536, let data = text.data(using: .utf8),
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let extracted = extractError(object, depth: depth + 1)

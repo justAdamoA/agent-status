@@ -82,7 +82,7 @@ final class SessionFileWatcher {
             case .claude:
                 parsed = SessionFileParser.parseClaudeSession(fileURL: url, modifiedAt: mtime)
             case .codex:
-                parsed = SessionFileParser.parseCodexSession(fileURL: url, modifiedAt: mtime)
+                parsed = CodexRolloutReader.passiveState(at: url, modifiedAt: mtime)
             }
 
             guard let state = parsed else { continue }

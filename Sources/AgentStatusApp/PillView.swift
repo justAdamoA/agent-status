@@ -1,6 +1,10 @@
 import AgentStatusCore
 import SwiftUI
 
+extension Color {
+    static let workingOrange = Color(red: 1.0, green: 0.56, blue: 0.14)
+}
+
 enum WidgetFormat: String, CaseIterable, Identifiable {
     case vertical
     case horizontal
@@ -55,23 +59,8 @@ enum WorkingTimeout: Int, CaseIterable, Identifiable {
     }
 }
 
-enum WorkingBorderStyle: String, CaseIterable, Identifiable {
-    case off
-    case `static`
-    case pulsing
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .off: return "Off"
-        case .static: return "Static"
-        case .pulsing: return "Pulsing"
-        }
-    }
-}
-
-enum BaseBorderStyle: String, CaseIterable, Identifiable {
+/// Used for both the working border and the idle base border.
+enum BorderStyle: String, CaseIterable, Identifiable {
     case off
     case `static`
     case pulsing
@@ -350,6 +339,13 @@ struct FourPointStarShape: Shape {
     }
 }
 
+/// Animation state for one frame of the widget housing.
+private struct Pulse {
+    var showWorking: Bool
+    var phase: Double
+    var rainbowAngle: Double = 0
+}
+
 struct PillView: View {
     @ObservedObject var store: StatusStore
     @Environment(\.colorScheme) private var colorScheme
@@ -357,30 +353,7 @@ struct PillView: View {
     let onClickLight: (LightStatus) -> Void
     let onHoverLight: (LightStatus, Int, Bool) -> Void
     let onHoverWorking: (Bool) -> Void
-    let onSelectFormat: (WidgetFormat) -> Void
-    let onSelectSize: (PillSize) -> Void
-    let onSelectTheme: (WidgetTheme) -> Void
-    let onToggleLEDSymbols: () -> Void
-    let onSelectVolume: (AudioVolume) -> Void
-    let onSelectAudioStyle: (AudioStyle) -> Void
-    let onToggleMuteAudio: () -> Void
-    let onToggleQuietMode: () -> Void
-    let onSelectQuietDuration: (QuietModeDuration) -> Void
-    let onSelectWorkingBorder: (WorkingBorderStyle) -> Void
-    let onSelectWorkingTimeout: (WorkingTimeout) -> Void
-    let onSelectBaseBorderStyle: (BaseBorderStyle) -> Void
-    let onSelectBaseBorderIntensity: (BaseBorderIntensity) -> Void
-    let onSelectBaseBorderColor: (BaseBorderColor) -> Void
-    let onSelectLightGlow: (LightGlowStyle) -> Void
-    let onToggleNotificationsEnabled: () -> Void
-    let onToggleNotificationType: (LightStatus) -> Void
-    let onClearAll: () -> Void
-    let onTestAll: () -> Void
-    let onToggleTestWorking: () -> Void
-    let onHide: () -> Void
-    let onQuit: () -> Void
 
-    private static let workingOrange = Color(red: 1.0, green: 0.56, blue: 0.14)
     private static let darkHousingFill = Color(nsColor: NSColor(calibratedWhite: 0.09, alpha: 0.88))
     private static let lightHousingFill = Color(nsColor: NSColor(calibratedWhite: 0.96, alpha: 0.94))
 
@@ -391,40 +364,30 @@ struct PillView: View {
     var body: some View {
         let size = store.pillSize
         let format = store.widgetFormat
-        let working = store.isWorking
         let borderStyle = store.workingBorderStyle
-        let showWorkingBorder = working && borderStyle != .off
+        let showWorkingBorder = store.isWorking && borderStyle != .off
         let shouldPulseWorking = showWorkingBorder && borderStyle == .pulsing
         let shouldPulseBase = !showWorkingBorder && store.baseBorderStyle == .pulsing
 
         Group {
-            if shouldPulseWorking {
+            // Only mounted while pulsing so the idle widget costs no CPU and snaps back to static.
+            if shouldPulseWorking || shouldPulseBase {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate
-                    let phase = 0.5 + 0.5 * sin(t * 3.2) // smooth 0...1 breathing wave
-                    widgetBody(format: format, size: size, showWorking: true, pulsePhase: phase, rainbowAngle: 0)
-                }
-            } else if shouldPulseBase {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    let phase = 0.5 + 0.5 * sin(t * 2.0) // gentle idle breathing wave
-                    let angle = (t * 36.0).truncatingRemainder(dividingBy: 360.0)
-                    widgetBody(
-                        format: format,
-                        size: size,
-                        showWorking: false,
-                        pulsePhase: phase,
-                        rainbowAngle: angle
-                    )
+                    let pulse =
+                        shouldPulseWorking
+                        // smooth 0...1 breathing wave
+                        ? Pulse(showWorking: true, phase: 0.5 + 0.5 * sin(t * 3.2))
+                        // gentle idle breathing wave + slowly rotating rainbow
+                        : Pulse(
+                            showWorking: false,
+                            phase: 0.5 + 0.5 * sin(t * 2.0),
+                            rainbowAngle: (t * 36.0).truncatingRemainder(dividingBy: 360.0)
+                        )
+                    widgetBody(format: format, size: size, pulse: pulse)
                 }
             } else {
-                widgetBody(
-                    format: format,
-                    size: size,
-                    showWorking: showWorkingBorder,
-                    pulsePhase: 0.72,
-                    rainbowAngle: 0
-                )
+                widgetBody(format: format, size: size, pulse: Pulse(showWorking: showWorkingBorder, phase: 0.72))
             }
         }
         .contentShape(Rectangle())
@@ -432,207 +395,42 @@ struct PillView: View {
             onHoverWorking(hovering)
         }
         .padding(12)
-        .contextMenu {
-            Button("Clear All") { onClearAll() }
-            Button("Test All Lights") { onTestAll() }
-            Button(working ? "Stop Working Border" : "Test Working Border") { onToggleTestWorking() }
-            Divider()
-            Menu("Format") {
-                ForEach(WidgetFormat.allCases) { option in
-                    Button(option == store.widgetFormat ? "✓ \(option.label)" : option.label) {
-                        onSelectFormat(option)
-                    }
-                }
-            }
-            Menu("Size") {
-                ForEach(PillSize.allCases) { option in
-                    Button(option == store.pillSize ? "✓ \(option.label)" : option.label) {
-                        onSelectSize(option)
-                    }
-                }
-            }
-            Menu("Theme") {
-                ForEach(WidgetTheme.allCases) { option in
-                    Button(option == store.widgetTheme ? "✓ \(option.label)" : option.label) {
-                        onSelectTheme(option)
-                    }
-                }
-            }
-            Button(store.showLEDSymbols ? "✓ LED Symbols" : "LED Symbols") {
-                onToggleLEDSymbols()
-            }
-            Menu("Working Border") {
-                ForEach(WorkingBorderStyle.allCases) { option in
-                    Button(option == store.workingBorderStyle ? "✓ \(option.label)" : option.label) {
-                        onSelectWorkingBorder(option)
-                    }
-                }
-                Divider()
-                Menu("Auto-Expire") {
-                    ForEach(WorkingTimeout.allCases) { option in
-                        Button(option == store.workingTimeout ? "✓ \(option.label)" : option.label) {
-                            onSelectWorkingTimeout(option)
-                        }
-                    }
-                }
-            }
-            Menu("Base Border") {
-                ForEach(BaseBorderStyle.allCases) { option in
-                    Button(option == store.baseBorderStyle ? "✓ \(option.label)" : option.label) {
-                        onSelectBaseBorderStyle(option)
-                    }
-                }
-                Divider()
-                Menu("Intensity") {
-                    ForEach(BaseBorderIntensity.allCases) { option in
-                        Button(option == store.baseBorderIntensity ? "✓ \(option.label)" : option.label) {
-                            onSelectBaseBorderIntensity(option)
-                        }
-                    }
-                }
-                Menu("Color") {
-                    ForEach(BaseBorderColor.allCases) { option in
-                        Button(option == store.baseBorderColor ? "✓ \(option.label)" : option.label) {
-                            onSelectBaseBorderColor(option)
-                        }
-                    }
-                }
-            }
-            Menu("Light Glow") {
-                ForEach(LightGlowStyle.allCases) { option in
-                    Button(option == store.lightGlowStyle ? "✓ \(option.label)" : option.label) {
-                        onSelectLightGlow(option)
-                    }
-                }
-            }
-            Button(store.isAudioMuted ? "✓ Mute Audio" : "Mute Audio") {
-                onToggleMuteAudio()
-            }
-            Menu(store.quietModeStatusSuffix.map { "Quiet Mode (\($0))" } ?? "Quiet Mode") {
-                Button(store.isQuietModeActive ? "✓ Turn Off Quiet Mode" : "Turn On (Until Turned Off)") {
-                    onToggleQuietMode()
-                }
-                Divider()
-                ForEach(QuietModeDuration.allCases) { duration in
-                    Button(duration.label) {
-                        onSelectQuietDuration(duration)
-                    }
-                }
-            }
-            Divider()
-            Menu("Audio") {
-                Menu("Volume") {
-                    ForEach(AudioVolume.allCases) { vol in
-                        Button(vol == store.audioVolume ? "✓ \(vol.label)" : vol.label) {
-                            onSelectVolume(vol)
-                        }
-                    }
-                }
-                Menu("Style") {
-                    ForEach(AudioStyle.allCases) { style in
-                        Button(style == store.audioStyle ? "✓ \(style.label)" : style.label) {
-                            onSelectAudioStyle(style)
-                        }
-                    }
-                }
-            }
-            Menu("Notifications") {
-                Button(store.notificationsEnabled ? "✓ Enabled" : "Enabled") {
-                    onToggleNotificationsEnabled()
-                }
-                Divider()
-                ForEach(LightStatus.allCases) { status in
-                    let isOn = store.enabledNotificationTypes.contains(status)
-                    Button(isOn ? "✓ \(status.emoji) \(status.label)" : "\(status.emoji) \(status.label)") {
-                        onToggleNotificationType(status)
-                    }
-                    .disabled(!store.notificationsEnabled)
-                }
-            }
-            Divider()
-            Button("Hide Widget") { onHide() }
-            Button("Quit AgentStatus") { onQuit() }
-        }
     }
 
     @ViewBuilder
-    private func widgetBody(
-        format: WidgetFormat,
-        size: PillSize,
-        showWorking: Bool,
-        pulsePhase: Double,
-        rainbowAngle: Double
-    ) -> some View {
+    private func widgetBody(format: WidgetFormat, size: PillSize, pulse: Pulse) -> some View {
         switch format {
         case .vertical:
-            verticalPill(size: size, showWorking: showWorking, pulsePhase: pulsePhase, rainbowAngle: rainbowAngle)
+            pill(vertical: true, size: size, pulse: pulse)
         case .horizontal:
-            horizontalPill(size: size, showWorking: showWorking, pulsePhase: pulsePhase, rainbowAngle: rainbowAngle)
+            pill(vertical: false, size: size, pulse: pulse)
         case .grid:
-            gridHousing(size: size, showWorking: showWorking, pulsePhase: pulsePhase, rainbowAngle: rainbowAngle)
+            gridHousing(size: size, pulse: pulse)
         case .star:
-            starHousing(size: size, showWorking: showWorking, pulsePhase: pulsePhase, rainbowAngle: rainbowAngle)
+            starHousing(size: size, pulse: pulse)
         }
     }
 
-    private func verticalPill(
-        size: PillSize,
-        showWorking: Bool,
-        pulsePhase: Double,
-        rainbowAngle: Double
-    ) -> some View {
-        VStack(spacing: size.spacing) {
-            gripDots(horizontal: true, size: size, showWorking: showWorking, pulsePhase: pulsePhase)
-                .padding(.top, 2)
+    private func pill(vertical: Bool, size: PillSize, pulse: Pulse) -> some View {
+        let layout =
+            vertical
+            ? AnyLayout(VStackLayout(spacing: size.spacing))
+            : AnyLayout(HStackLayout(spacing: size.spacing))
+        return layout {
+            gripDots(horizontal: vertical, size: size, pulse: pulse)
+                .padding(vertical ? .top : .leading, 2)
             ForEach(Array(LightStatus.allCases.enumerated()), id: \.element.id) { index, status in
                 led(status: status, index: index, size: size)
             }
         }
-        .padding(.vertical, size.verticalPadding)
-        .padding(.horizontal, size.horizontalPadding)
-        .background(
-            housingBackground(
-                shape: Capsule(style: .continuous),
-                showWorking: showWorking,
-                pulsePhase: pulsePhase,
-                rainbowAngle: rainbowAngle
-            )
-        )
+        .padding(vertical ? .vertical : .horizontal, size.verticalPadding)
+        .padding(vertical ? .horizontal : .vertical, size.horizontalPadding)
+        .background(housingBackground(shape: Capsule(style: .continuous), pulse: pulse))
     }
 
-    private func horizontalPill(
-        size: PillSize,
-        showWorking: Bool,
-        pulsePhase: Double,
-        rainbowAngle: Double
-    ) -> some View {
-        HStack(spacing: size.spacing) {
-            gripDots(horizontal: false, size: size, showWorking: showWorking, pulsePhase: pulsePhase)
-                .padding(.leading, 2)
-            ForEach(Array(LightStatus.allCases.enumerated()), id: \.element.id) { index, status in
-                led(status: status, index: index, size: size)
-            }
-        }
-        .padding(.horizontal, size.verticalPadding)
-        .padding(.vertical, size.horizontalPadding)
-        .background(
-            housingBackground(
-                shape: Capsule(style: .continuous),
-                showWorking: showWorking,
-                pulsePhase: pulsePhase,
-                rainbowAngle: rainbowAngle
-            )
-        )
-    }
-
-    private func gridHousing(
-        size: PillSize,
-        showWorking: Bool,
-        pulsePhase: Double,
-        rainbowAngle: Double
-    ) -> some View {
+    private func gridHousing(size: PillSize, pulse: Pulse) -> some View {
         VStack(spacing: size.spacing) {
-            gripDots(horizontal: true, size: size, showWorking: showWorking, pulsePhase: pulsePhase)
+            gripDots(horizontal: true, size: size, pulse: pulse)
                 .padding(.top, 1)
             HStack(spacing: size.spacing) {
                 led(status: .done, index: 0, size: size)
@@ -648,34 +446,22 @@ struct PillView: View {
         .background(
             housingBackground(
                 shape: RoundedRectangle(cornerRadius: size.gridCornerRadius, style: .continuous),
-                showWorking: showWorking,
-                pulsePhase: pulsePhase,
-                rainbowAngle: rainbowAngle
+                pulse: pulse
             )
         )
     }
 
-    private func starHousing(
-        size: PillSize,
-        showWorking: Bool,
-        pulsePhase: Double,
-        rainbowAngle: Double
-    ) -> some View {
+    private func starHousing(size: PillSize, pulse: Pulse) -> some View {
         let canvas = size.starCanvasSize
         let d = size.starArmOffset
         let starShape = FourPointStarShape(armOffset: d, lobeRadius: size.starLobeRadius)
 
         return ZStack {
-            housingBackground(
-                shape: starShape,
-                showWorking: showWorking,
-                pulsePhase: pulsePhase,
-                rainbowAngle: rainbowAngle
-            )
+            housingBackground(shape: starShape, pulse: pulse)
 
             // Center grip dot
             Circle()
-                .fill(gripColor(showWorking: showWorking, pulsePhase: pulsePhase))
+                .fill(gripColor(pulse))
                 .frame(width: size.gripDotSize * 1.4, height: size.gripDotSize * 1.4)
 
             // Top: Done (🟢), Right: Approval (🟡), Bottom: Failed (🔴), Left: Question (🔵)
@@ -687,37 +473,29 @@ struct PillView: View {
         .frame(width: canvas, height: canvas)
     }
 
-    @ViewBuilder
-    private func gripDots(horizontal: Bool, size: PillSize, showWorking: Bool, pulsePhase: Double) -> some View {
-        let color = gripColor(showWorking: showWorking, pulsePhase: pulsePhase)
-        if horizontal {
-            HStack(spacing: size.gripDotSize) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Circle().fill(color).frame(width: size.gripDotSize, height: size.gripDotSize)
-                }
-            }
-        } else {
-            VStack(spacing: size.gripDotSize) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Circle().fill(color).frame(width: size.gripDotSize, height: size.gripDotSize)
-                }
+    private func gripDots(horizontal: Bool, size: PillSize, pulse: Pulse) -> some View {
+        let color = gripColor(pulse)
+        let layout =
+            horizontal
+            ? AnyLayout(HStackLayout(spacing: size.gripDotSize))
+            : AnyLayout(VStackLayout(spacing: size.gripDotSize))
+        return layout {
+            ForEach(0..<3, id: \.self) { _ in
+                Circle().fill(color).frame(width: size.gripDotSize, height: size.gripDotSize)
             }
         }
     }
 
-    private func gripColor(showWorking: Bool, pulsePhase: Double) -> Color {
-        if showWorking {
-            return Self.workingOrange.opacity(0.45 + 0.50 * pulsePhase)
+    private func gripColor(_ pulse: Pulse) -> Color {
+        if pulse.showWorking {
+            return Color.workingOrange.opacity(0.45 + 0.50 * pulse.phase)
         }
         return isLightTheme ? Color.black.opacity(0.28) : Color.white.opacity(0.26)
     }
 
-    private func housingBackground<S: Shape>(
-        shape: S,
-        showWorking: Bool,
-        pulsePhase: Double,
-        rainbowAngle: Double
-    ) -> some View {
+    private func housingBackground<S: Shape>(shape: S, pulse: Pulse) -> some View {
+        let showWorking = pulse.showWorking
+        let pulsePhase = pulse.phase
         let fill = isLightTheme ? Self.lightHousingFill : Self.darkHousingFill
         let idleBorder = isLightTheme ? Color.black.opacity(0.15) : Color.white.opacity(0.18)
         let showBase = !showWorking && store.baseBorderStyle != .off
@@ -734,7 +512,7 @@ struct PillView: View {
         let rainbow = AngularGradient(
             gradient: Gradient(colors: BaseBorderColor.rainbowColors),
             center: .center,
-            angle: .degrees(rainbowAngle)
+            angle: .degrees(pulse.rainbowAngle)
         )
 
         return ZStack {
@@ -758,7 +536,7 @@ struct PillView: View {
             if showWorking {
                 shape
                     .stroke(
-                        Self.workingOrange.opacity(0.20 + 0.35 * pulsePhase),
+                        Color.workingOrange.opacity(0.20 + 0.35 * pulsePhase),
                         lineWidth: 2.5 + 2.0 * pulsePhase
                     )
                     .blur(radius: 2.5 + 2.5 * pulsePhase)
@@ -785,7 +563,7 @@ struct PillView: View {
                 .overlay {
                     if showWorking {
                         shape.stroke(
-                            Self.workingOrange.opacity(0.55 + 0.42 * pulsePhase),
+                            Color.workingOrange.opacity(0.55 + 0.42 * pulsePhase),
                             lineWidth: 2.0
                         )
                     } else if showBase {

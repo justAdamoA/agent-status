@@ -11,25 +11,14 @@ public enum AgentStatusVersion {
         appBundlePath: String = defaultAppBundlePath,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> String {
-        if let override = environment["AGENT_STATUS_CURRENT_VERSION"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !override.isEmpty
-        {
+        if let override = environment["AGENT_STATUS_CURRENT_VERSION"].nonBlank {
             return override
         }
-        if let embedded = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-            !embedded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return embedded.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let embedded = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).nonBlank {
+            return embedded
         }
         let plistPath = (appBundlePath as NSString).appendingPathComponent("Contents/Info.plist")
-        if let dict = NSDictionary(contentsOfFile: plistPath),
-            let bundled = dict["CFBundleShortVersionString"] as? String,
-            !bundled.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return bundled.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return "dev"
+        return (NSDictionary(contentsOfFile: plistPath)?["CFBundleShortVersionString"] as? String).nonBlank ?? "dev"
     }
 
     /// Strips a leading `v` / `V` when followed by a digit (e.g. `v0.4.0` -> `0.4.0`).
@@ -65,11 +54,8 @@ public enum AgentStatusVersion {
 
     public static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult? {
         guard let a = parseSemver(lhs), let b = parseSemver(rhs) else { return nil }
-        for (x, y) in zip(a, b) {
-            if x < y { return .orderedAscending }
-            if x > y { return .orderedDescending }
-        }
-        return .orderedSame
+        if a == b { return .orderedSame }
+        return a.lexicographicallyPrecedes(b) ? .orderedAscending : .orderedDescending
     }
 
     /// Returns `true` when both versions are semver and `current >= target`.
@@ -142,12 +128,7 @@ public enum AgentStatusUpdater {
             arguments: ["-fsSL", "-o", "/dev/null", "-w", "%{url_effective}", url]
         )
         guard status == 0 else {
-            let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw UpdaterError.commandFailed(
-                detail.isEmpty
-                    ? "Failed to check latest release from \(url)."
-                    : "Failed to check latest release: \(detail)"
-            )
+            throw failure("check latest release", context: " from \(url)", stderr: stderr)
         }
         return extractTag(fromReleaseRedirectURL: stdout) ?? "main"
     }
@@ -172,12 +153,7 @@ public enum AgentStatusUpdater {
             arguments: ["-fsSL", "-o", tarballPath.path, downloadURL]
         )
         guard dlStatus == 0 else {
-            let detail = dlStderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw UpdaterError.commandFailed(
-                detail.isEmpty
-                    ? "Failed to download \(downloadURL)."
-                    : "Failed to download \(downloadURL): \(detail)"
-            )
+            throw failure("download \(downloadURL)", stderr: dlStderr)
         }
 
         let (tarStatus, _, tarStderr) = try runCapture(
@@ -185,12 +161,7 @@ public enum AgentStatusUpdater {
             arguments: ["-xzf", tarballPath.path, "-C", srcDir.path, "--strip-components=1"]
         )
         guard tarStatus == 0 else {
-            let detail = tarStderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw UpdaterError.commandFailed(
-                detail.isEmpty
-                    ? "Failed to extract archive."
-                    : "Failed to extract archive: \(detail)"
-            )
+            throw failure("extract archive", stderr: tarStderr)
         }
 
         let installScript = srcDir.appendingPathComponent("scripts/install.sh")
@@ -237,6 +208,12 @@ public enum AgentStatusUpdater {
         try process.run()
         process.waitUntilExit()
         return process.terminationStatus
+    }
+
+    /// `Failed to <action>: <stderr>`, or `Failed to <action><context>.` when stderr is blank.
+    private static func failure(_ action: String, context: String = "", stderr: String) -> UpdaterError {
+        guard let detail = Optional(stderr).nonBlank else { return .commandFailed("Failed to \(action)\(context).") }
+        return .commandFailed("Failed to \(action): \(detail)")
     }
 
     private static func runCapture(executable: String, arguments: [String]) throws -> (Int32, String, String) {

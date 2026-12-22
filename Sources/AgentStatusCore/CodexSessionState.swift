@@ -38,7 +38,7 @@ public struct CodexSessionState: Sendable {
     private var stopIsQuestion = false
 
     public init(retiredTurnId: String? = nil) {
-        if let id = CodexText.nonEmpty(retiredTurnId) { retired = [id] }
+        if let id = retiredTurnId.nonBlank { retired = [id] }
     }
 
     public mutating func apply(_ event: CodexEvent, detail: String? = nil) -> CodexStateChange? {
@@ -66,7 +66,7 @@ public struct CodexSessionState: Sendable {
         {
             return nil
         }
-        guard let id = CodexText.nonEmpty(event.turnId), !retired.contains(id) else { return nil }
+        guard let id = event.turnId.nonBlank, !retired.contains(id) else { return nil }
 
         if event.name == "UserPromptSubmit" {
             guard event.timestamp >= lastPromptTime else { return nil }
@@ -158,20 +158,16 @@ public struct CodexSessionState: Sendable {
     public mutating func apply(_ outcome: CodexTurnOutcome) -> CodexStateChange? {
         guard !isClosed, !isTerminal, turnId == outcome.turnId else { return nil }
         isTerminal = true
-        if outcome.aborted {
+        guard let (status, detail) = outcome.light(stopReply: stopReply, stopIsQuestion: stopIsQuestion) else {
             clearPauses()
             return emit(.clear)
         }
-        if let error = outcome.error {
+        if status == .failed {
             clearPauses()
-            return emit(.light(.failed, CodexText.summary(error) ?? "Codex error"))
-        }
-        if let question = questions.values.min(by: { $0.order < $1.order }) {
+        } else if let question = questions.values.min(by: { $0.order < $1.order }) {
             return emit(.light(.question, question.items.first?.title ?? "Waiting for your answer"))
         }
-        let reply = outcome.reply ?? stopReply
-        let isQuestion = outcome.reply.map(AgyHookProcessor.textEndsWithQuestion) ?? stopIsQuestion
-        return emit(.light(isQuestion ? .question : .done, CodexText.summary(reply) ?? "Turn finished"))
+        return emit(.light(status, detail))
     }
 
     private mutating func begin(_ id: String) {

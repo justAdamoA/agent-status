@@ -86,10 +86,10 @@ public enum ClaudeHookProcessor {
         // Every command carries the explicit session id so lights and working state stay per session.
         // It must stay the raw `session_id` (no prefix): it equals the transcript's session id, which is
         // how the passive session watcher knows to yield to hooks.
-        guard let convId = nonEmpty(input.sessionId) else {
+        guard let convId = input.sessionId.nonBlank else {
             return nil
         }
-        let focus = FocusTarget.fromEnvironment(env, cwd: input.cwd)
+        let focus = FocusTarget.fromEnvironment(env)
         let project = input.projectName(env: env)
 
         switch input.hookEventName {
@@ -106,16 +106,19 @@ public enum ClaudeHookProcessor {
             // question for the user, not a permission to grant.
             if input.toolName == "AskUserQuestion" {
                 return attention(
-                    .question, detail: firstQuestion(from: input.toolInput) ?? "Waiting for your answer",
+                    .question, detail: HookText.firstQuestion(in: input.toolInput) ?? "Waiting for your answer",
                     project: project, convId: convId, focus: focus)
             }
             return attention(
-                .approval, detail: permissionDetail(toolName: input.toolName, toolInput: input.toolInput),
+                .approval,
+                detail: HookText.permissionDetail(
+                    toolName: input.toolName, input: input.toolInput, pathKeys: ["file_path", "path"],
+                    command: { String($0.prefix(80)) }),
                 project: project, convId: convId, focus: focus)
 
         case "Notification":
             guard let type = input.notificationType, questionNotificationTypes.contains(type) else { return nil }
-            let detail = nonEmpty(input.message).map { String($0.prefix(120)) } ?? "Waiting for your answer"
+            let detail = input.message.nonBlank.map { String($0.prefix(120)) } ?? "Waiting for your answer"
             return attention(.question, detail: detail, project: project, convId: convId, focus: focus)
 
         case "Stop":
@@ -148,7 +151,7 @@ public enum ClaudeHookProcessor {
     private static func handleStop(
         input: ClaudeHookInput, project: String, convId: String, focus: FocusTarget
     ) -> IPCRequest {
-        let lastReply = nonEmpty(input.lastAssistantMessage)
+        let lastReply = input.lastAssistantMessage.nonBlank
         let isQuestion = lastReply.map { AgyHookProcessor.textEndsWithQuestion($0) } ?? false
         // The turn ended but Claude will resume by itself (subagent/workflow/teammate or one-shot wakeup pending):
         // stay Working instead of flashing Done. A question still needs the user, so it is never held back.
@@ -162,8 +165,8 @@ public enum ClaudeHookProcessor {
     }
 
     private static func failureDetail(_ input: ClaudeHookInput) -> String {
-        let kind = nonEmpty(input.error)?.replacingOccurrences(of: "_", with: " ")
-        let extra = nonEmpty(input.errorDetails) ?? nonEmpty(input.lastAssistantMessage)
+        let kind = input.error.nonBlank?.replacingOccurrences(of: "_", with: " ")
+        let extra = input.errorDetails.nonBlank ?? input.lastAssistantMessage.nonBlank
         let text: String
         switch (kind, extra) {
         case (let kind?, let extra?): text = "\(kind): \(extra)"
@@ -172,34 +175,5 @@ public enum ClaudeHookProcessor {
         default: text = "API error"
         }
         return String(text.prefix(120))
-    }
-
-    private static func permissionDetail(toolName: String?, toolInput: [String: Any]) -> String {
-        if let cmd = nonEmpty(toolInput["command"] as? String) {
-            return String(cmd.prefix(80))
-        }
-        if let path = nonEmpty((toolInput["file_path"] as? String) ?? (toolInput["path"] as? String)) {
-            return "\(toolName ?? "Tool"): \(URL(fileURLWithPath: path).lastPathComponent)"
-        }
-        if let toolName = nonEmpty(toolName) {
-            return "Approve \(toolName)"
-        }
-        return "Permission requested"
-    }
-
-    private static func firstQuestion(from toolInput: [String: Any]) -> String? {
-        guard let questions = toolInput["questions"] as? [[String: Any]],
-            let first = nonEmpty(questions.first?["question"] as? String)
-        else {
-            return nil
-        }
-        return String(first.prefix(80))
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else {
-            return nil
-        }
-        return v
     }
 }

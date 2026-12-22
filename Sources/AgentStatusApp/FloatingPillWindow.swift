@@ -1,12 +1,51 @@
 import AppKit
 import SwiftUI
 
+extension NSScreen {
+    /// Visible frame of the screen showing `rect` (by center, then any overlap), else the main screen.
+    static func visibleFrame(for rect: NSRect) -> NSRect {
+        let center = NSPoint(x: rect.midX, y: rect.midY)
+        let screen =
+            screens.first(where: { $0.frame.contains(center) })
+            ?? screens.first(where: { $0.frame.intersects(rect) })
+            ?? main
+        return screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    }
+}
+
+/// Clamps a window origin so a window of `size` stays 8pt inside `visible`.
+func clampOrigin(_ origin: NSPoint, size: NSSize, within visible: NSRect) -> NSPoint {
+    let minX = visible.minX + 8
+    let maxX = max(minX, visible.maxX - size.width - 8)
+    let minY = visible.minY + 8
+    let maxY = max(minY, visible.maxY - size.height - 8)
+    return NSPoint(
+        x: min(max(origin.x, minX), maxX),
+        y: min(max(origin.y, minY), maxY)
+    )
+}
+
 final class NonActivatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     var onDragBegan: (() -> Void)?
     var onDragEnded: (() -> Void)?
+    /// Right-click / Control-click handler; when set, those clicks never reach the content view.
+    var onContextMenu: ((NSEvent) -> Void)?
+
+    /// Borderless, transparent, non-activating floating panel shown on every Space above full-screen apps.
+    convenience init(contentRect: NSRect, hasShadow: Bool) {
+        self.init(
+            contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isFloatingPanel = true
+        level = .statusBar
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+        isOpaque = false
+        backgroundColor = .clear
+        self.hasShadow = hasShadow
+        hidesOnDeactivate = false
+    }
 
     private static let dragThreshold: CGFloat = 4.0
 
@@ -16,6 +55,13 @@ final class NonActivatingPanel: NSPanel {
     private var dragStartOrigin: NSPoint = .zero
 
     override func sendEvent(_ event: NSEvent) {
+        if let onContextMenu,
+            event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+        {
+            onContextMenu(event)
+            return
+        }
+
         switch event.type {
         case .leftMouseDown:
             if !event.modifierFlags.contains(.control) {
@@ -99,32 +145,16 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
 
     init(rootView: PillView) {
         let hostingView = NSHostingView(rootView: rootView)
-        let fitting = hostingView.fittingSize
-        let size = NSSize(
-            width: max(44, ceil(fitting.width)),
-            height: max(44, ceil(fitting.height))
-        )
+        let size = Self.measuredSize(of: hostingView)
         hostingView.frame = NSRect(origin: .zero, size: size)
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
 
-        let panel = NonActivatingPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isFloatingPanel = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
         // Draw drop shadow in SwiftUI on the housing shape instead of using WindowServer's
         // alpha-traced window shadow, which creates a dark rim that expands/contracts with
         // the pulsing working/base border glow.
-        panel.hasShadow = false
+        let panel = NonActivatingPanel(contentRect: NSRect(origin: .zero, size: size), hasShadow: false)
         panel.isMovableByWindowBackground = false
-        panel.hidesOnDeactivate = false
         panel.acceptsMouseMovedEvents = true
         panel.contentView = hostingView
         panel.setContentSize(size)
@@ -145,22 +175,32 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
         set { panel.onDragBegan = newValue }
     }
 
-    func resizeToFitContent() {
-        hostingView.layoutSubtreeIfNeeded()
-        let fitting = hostingView.fittingSize
-        let newSize = NSSize(
-            width: max(44, ceil(fitting.width)),
-            height: max(44, ceil(fitting.height))
-        )
-        let oldFrame = panel.frame
-        let centerX = oldFrame.midX
-        let centerY = oldFrame.midY
-        var newOrigin = NSPoint(x: centerX - newSize.width / 2.0, y: centerY - newSize.height / 2.0)
-
-        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(oldFrame) }) ?? NSScreen.main {
-            newOrigin = clamp(origin: newOrigin, size: newSize, within: screen.visibleFrame)
+    /// Shows `menu` (rebuilt by its delegate) on right-click / Control-click of the widget.
+    var contextMenu: NSMenu? {
+        didSet {
+            panel.onContextMenu = contextMenu.map { menu in
+                { [weak self] event in
+                    guard let self else { return }
+                    NSMenu.popUpContextMenu(menu, with: event, for: self.hostingView)
+                }
+            }
         }
+    }
 
+    private static func measuredSize(of view: NSView) -> NSSize {
+        view.layoutSubtreeIfNeeded()
+        let fitting = view.fittingSize
+        return NSSize(width: max(44, ceil(fitting.width)), height: max(44, ceil(fitting.height)))
+    }
+
+    func resizeToFitContent() {
+        let newSize = Self.measuredSize(of: hostingView)
+        let oldFrame = panel.frame
+        let newOrigin = clampOrigin(
+            NSPoint(x: oldFrame.midX - newSize.width / 2.0, y: oldFrame.midY - newSize.height / 2.0),
+            size: newSize,
+            within: NSScreen.visibleFrame(for: oldFrame)
+        )
         hostingView.frame = NSRect(origin: .zero, size: newSize)
         panel.setFrame(NSRect(origin: newOrigin, size: newSize), display: true, animate: true)
     }
@@ -200,7 +240,7 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
             let size = panel.frame.size
             let candidate = NSRect(origin: NSPoint(x: x, y: y), size: size)
             if let matchingScreen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(candidate) }) {
-                let clamped = clamp(origin: candidate.origin, size: size, within: matchingScreen.visibleFrame)
+                let clamped = clampOrigin(candidate.origin, size: size, within: matchingScreen.visibleFrame)
                 panel.setFrameOrigin(clamped)
                 return
             }
@@ -218,32 +258,14 @@ final class FloatingPillWindowController: NSObject, NSWindowDelegate {
         let size = panel.frame.size
         let x = visible.maxX - size.width - 24
         let y = visible.midY - size.height / 2.0
-        panel.setFrameOrigin(clamp(origin: NSPoint(x: x, y: y), size: size, within: visible))
+        panel.setFrameOrigin(clampOrigin(NSPoint(x: x, y: y), size: size, within: visible))
     }
 
     private func clampCurrentPositionToScreen() {
         let frame = panel.frame
-        let center = NSPoint(x: frame.midX, y: frame.midY)
-        guard
-            let screen =
-                NSScreen.screens.first(where: { $0.frame.contains(center) })
-                ?? NSScreen.screens.first(where: { $0.frame.intersects(frame) })
-                ?? NSScreen.main
-        else { return }
-        let clamped = clamp(origin: frame.origin, size: frame.size, within: screen.visibleFrame)
+        let clamped = clampOrigin(frame.origin, size: frame.size, within: NSScreen.visibleFrame(for: frame))
         if clamped != frame.origin {
             panel.setFrameOrigin(clamped)
         }
-    }
-
-    private func clamp(origin: NSPoint, size: NSSize, within visible: NSRect) -> NSPoint {
-        let minX = visible.minX + 8
-        let maxX = max(minX, visible.maxX - size.width - 8)
-        let minY = visible.minY + 8
-        let maxY = max(minY, visible.maxY - size.height - 8)
-        return NSPoint(
-            x: min(max(origin.x, minX), maxX),
-            y: min(max(origin.y, minY), maxY)
-        )
     }
 }

@@ -618,7 +618,7 @@ do {
     assertEqual(CodexRolloutReader.metadata(at: tmp)?.sessionId, "codex-passive-1", "large metadata retains raw ID")
     assertEqual(CodexRolloutReader.metadata(at: tmp)?.cwd, "/tmp/backend", "large metadata retains cwd")
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now),
         .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
         "real commentary cannot produce Done")
     var final = commentary
@@ -628,7 +628,7 @@ do {
     ]
     write([metadata, started, final])
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now),
         .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
         "final-answer message still awaits task_complete")
     let complete: [String: Any] = [
@@ -640,7 +640,7 @@ do {
     ]
     write([metadata, started, final, complete])
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now),
         .finished(
             status: .done, agent: "codex", project: "backend", sessionId: "codex-passive-1",
             detail: "Build succeeded.", updatedAt: now), "verified completion is Done")
@@ -653,7 +653,7 @@ do {
     ]
     write([metadata, started, question])
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now),
         .finished(
             status: .question, agent: "codex", project: "backend", sessionId: "codex-passive-1",
             detail: "Should I deploy this?", updatedAt: now), "verified final question")
@@ -669,7 +669,7 @@ do {
     ]
     write([metadata, started, failure])
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now),
         .finished(
             status: .failed, agent: "codex", project: "backend", sessionId: "codex-passive-1",
             detail: "Bad model", updatedAt: now), "task_complete.error is Failed, never Done")
@@ -685,13 +685,13 @@ do {
     ]
     write([metadata, started, abort, late])
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now), .cleared(sessionId: "codex-passive-1"),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now), .cleared(sessionId: "codex-passive-1"),
         "late background item cannot revive aborted turn")
     let next: [String: Any] = ["type": "event_msg", "payload": ["type": "task_started", "turn_id": "t2"]]
     write([metadata, complete, next], partial: Data("{\"type\":\"response_item\"".utf8))
     assertNil(CodexRolloutReader.latestOutcome(at: tmp, turnId: "t1"), "new root boundary blocks older outcome")
     assertEqual(
-        SessionFileParser.parseCodexSession(fileURL: tmp, modifiedAt: now),
+        CodexRolloutReader.passiveState(at: tmp, modifiedAt: now),
         .working(agent: "codex", project: "backend", sessionId: "codex-passive-1", updatedAt: now),
         "partial write preserves new working boundary")
     write([metadata, complete], partial: Data([0xF0, 0x9F]))
@@ -700,19 +700,19 @@ do {
         "partial UTF8 tail does not discard complete outcome")
     write([metadata, complete])
     assertEqual(
-        CodexRolloutReader.tailRecords(at: tmp, limit: encodeJSON(complete).count + 1).count, 1,
+        JSONLines.tailRecords(at: tmp, limit: encodeJSON(complete).count + 1).count, 1,
         "tail beginning exactly at a record boundary retains the record")
     assertNil(CodexRolloutReader.metadata(at: tmp, limit: 4096), "insufficient metadata does not invent an ID")
     write([started, complete])
-    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp), "missing metadata has no filename fallback")
+    assertNil(CodexRolloutReader.passiveState(at: tmp, modifiedAt: now), "missing metadata has no filename fallback")
     var execMetadata = metadata
     execMetadata["payload"] = ["id": "exec-1", "cwd": "/tmp/backend", "source": "exec"]
     write([execMetadata, complete])
-    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp), "exec excluded from passive status")
+    assertNil(CodexRolloutReader.passiveState(at: tmp, modifiedAt: now), "exec excluded from passive status")
     write([metadata], partial: encodeJSON(complete))
     assertNil(CodexRolloutReader.latestOutcome(at: tmp, turnId: "t1"), "non-newline record is not committed")
     try! Data().write(to: tmp)
-    assertNil(SessionFileParser.parseCodexSession(fileURL: tmp), "empty Codex rollout ignored")
+    assertNil(CodexRolloutReader.passiveState(at: tmp, modifiedAt: now), "empty Codex rollout ignored")
 }
 
 // 18. SessionFileParser — Claude edge cases (meta, streaming, empty end_turn, long detail, sessionId)
@@ -1121,6 +1121,7 @@ do {
     assertEqual(
         AgyHookProcessor.textEndsWithQuestion("Check https://example.com?foo=1"), false, "URL with ? is not a question")
     assertEqual(AgyHookProcessor.textEndsWithQuestion("Should we proceed?"), true, "plain question")
+    assertEqual(AgyHookProcessor.textEndsWithQuestion("He asked “Should we proceed?”"), true, "curly-quoted question")
     assertNil(AgyHookProcessor.summarizeSingleLine("   \n  ", maxLength: 80), "blank string summarizes to nil")
 }
 
@@ -1181,7 +1182,6 @@ do {
         assertEqual(req?.conversationId, sid, "claude \(event) conversationId is the raw session_id")
         assertEqual(req?.focus?.bundleId, "com.googlecode.iterm2", "claude \(event) focus bundleId")
         assertEqual(req?.focus?.itermSessionId, "w0t2p0:024413B9-A194-4507-A9DF-5B882B24159D", "claude \(event) focus")
-        assertEqual(req?.focus?.cwd, "/Users/me/projects/my-app/sub", "claude \(event) focus cwd")
     }
 
     // Project falls back to cwd, then "claude"

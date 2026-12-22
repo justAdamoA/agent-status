@@ -53,26 +53,16 @@ final class SoundPlayer: NSObject, NSSoundDelegate {
     }
 
     func play(for status: LightStatus, volume: AudioVolume, style: AudioStyle) {
-        guard volume != .off else { return }
-        let name = Self.soundName(for: status, style: style)
-        play(soundName: name, gain: volume.gain)
+        play(soundName: Self.soundName(for: status, style: style), gain: volume.gain)
     }
 
-    func play(soundName: String, gain: Float) {
-        guard gain > 0 else { return }
-        let path = "/System/Library/Sounds/\(soundName).aiff"
-        let sound: NSSound?
-        if FileManager.default.fileExists(atPath: path) {
-            sound = NSSound(contentsOfFile: path, byReference: true)
-        } else {
-            sound = NSSound(named: NSSound.Name(soundName))?.copy() as? NSSound
-        }
-
-        guard let s = sound else { return }
-        s.volume = min(max(gain, 0.0), 1.0)
-        s.delegate = self
-        playingSounds.append(s)
-        s.play()
+    /// Plays a built-in system sound (NSSound(named:) searches /System/Library/Sounds) at `gain` in 0...1.
+    private func play(soundName: String, gain: Float) {
+        guard gain > 0, let sound = NSSound(named: NSSound.Name(soundName))?.copy() as? NSSound else { return }
+        sound.volume = gain
+        sound.delegate = self
+        playingSounds.append(sound)
+        sound.play()
     }
 
     nonisolated func sound(_ sound: NSSound, didFinishPlaying flag: Bool) {

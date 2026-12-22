@@ -52,87 +52,27 @@ public struct IPCClient: Sendable {
             throw IPCClientError.socketCreationFailed(errno)
         }
         defer { Darwin.close(fd) }
+        UnixSocket.configure(fd, timeoutSeconds: timeoutSeconds)
 
-        var noSigPipe: Int32 = 1
-        _ = withUnsafePointer(to: &noSigPipe) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, ptr, socklen_t(MemoryLayout<Int32>.size))
-        }
-
-        var tv = timeval(tv_sec: timeoutSeconds, tv_usec: 0)
-        _ = withUnsafePointer(to: &tv) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
-        }
-        _ = withUnsafePointer(to: &tv) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
-        }
-
-        var addr = sockaddr_un()
-        addr.sun_family = sa_family_t(AF_UNIX)
-        let pathBytes = Array(socketPath.utf8)
-        let maxLen = MemoryLayout.size(ofValue: addr.sun_path)
-        guard pathBytes.count < maxLen else {
+        guard let connectResult = UnixSocket.withAddress(path: socketPath, { Darwin.connect(fd, $0, $1) }) else {
             throw IPCClientError.pathTooLong
-        }
-        withUnsafeMutablePointer(to: &addr.sun_path) { ptr in
-            ptr.withMemoryRebound(to: UInt8.self, capacity: maxLen) { dest in
-                for i in 0..<pathBytes.count {
-                    dest[i] = pathBytes[i]
-                }
-                dest[pathBytes.count] = 0
-            }
-        }
-
-        let addrLen = socklen_t(MemoryLayout<sockaddr_un>.size)
-        let connectResult = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                Darwin.connect(fd, sockPtr, addrLen)
-            }
         }
         guard connectResult == 0 else {
             throw IPCClientError.connectFailed(errno)
         }
 
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        var payload = try encoder.encode(request)
-        payload.append(0x0A) // newline delimiter
-
-        try payload.withUnsafeBytes { rawBuf in
-            guard let base = rawBuf.baseAddress else { return }
-            var totalWritten = 0
-            while totalWritten < rawBuf.count {
-                let n = Darwin.write(fd, base.advanced(by: totalWritten), rawBuf.count - totalWritten)
-                if n < 0 {
-                    throw IPCClientError.writeFailed(errno)
-                }
-                totalWritten += n
-            }
+        do {
+            try UnixSocket.writeAll(fd, try UnixSocket.encodeLine(request))
+        } catch let error as POSIXError {
+            throw IPCClientError.writeFailed(error.code.rawValue)
         }
-
-        var responseData = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let n = Darwin.read(fd, &buffer, buffer.count)
-            if n < 0 {
-                throw IPCClientError.readFailed(errno)
-            }
-            if n == 0 {
-                break
-            }
-            responseData.append(contentsOf: buffer[0..<n])
-            if responseData.contains(0x0A) {
-                break
-            }
+        let responseData: Data
+        do {
+            responseData = try UnixSocket.readLine(fd)
+        } catch let error as POSIXError {
+            throw IPCClientError.readFailed(error.code.rawValue)
         }
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard
-            let trimmed = String(data: responseData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-            let cleanData = trimmed.data(using: .utf8),
-            let response = try? decoder.decode(IPCResponse.self, from: cleanData)
-        else {
+        guard let response = try? UnixSocket.decode(IPCResponse.self, from: responseData) else {
             throw IPCClientError.invalidResponse
         }
         return response

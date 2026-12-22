@@ -50,18 +50,20 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
   - `AgyHookProcessor.swift` — Antigravity (`agy`) lifecycle hook classifier + transcript/markdown summarizer
   - `CodexHookProcessor.swift` — Modern OpenAI Codex CLI (`~/.codex/hooks.json`) hook classifier
   - `ClaudeHookProcessor.swift` — Claude Code (`~/.claude/settings.json`) hook classifier; `conversationId` is the raw `session_id` so the passive watcher yields; ignores `sdk-cli` (`claude -p`) runs
-  - `SessionFileParser.swift` — Passive JSONL parser for Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`)
+  - `SessionFileParser.swift` — Passive JSONL parser for Claude Code (`~/.claude/projects`); Codex passive state comes from `CodexRolloutReader.passiveState`
+  - `CodexEvent.swift` / `CodexRolloutReader.swift` / `CodexSessionState.swift` — Codex IPC metadata, bounded rollout (`~/.codex/sessions`) reader, and per-session turn reducer
+  - `UnixSocket.swift` — Blocking POSIX `AF_UNIX` helpers shared by `IPCClient` and `SocketServer`; `JSONLines.swift` — JSONL record reading; `Text.swift` — `String?.nonBlank` + shared hook detail strings; `Updater.swift` — version check / self-update
 - `Sources/AgentStatusApp/` — Native macOS accessory app (`LSUIElement = true`, no Dock icon):
-  - `main.swift` / `AppDelegate.swift` — App entry (`MainActor.assumeIsolated`), menu bar `NSStatusItem` & live 4-dot icon, LaunchAgent toggle (`~/Library/LaunchAgents/com.justadamoa.agent-status.plist`)
+  - `main.swift` / `AppDelegate.swift` — App entry (`MainActor.assumeIsolated`), menu bar `NSStatusItem` & live 4-dot icon, one closure-backed `NSMenu` shared by the status item and the widget's right-click, LaunchAgent toggle (`~/Library/LaunchAgents/com.justadamoa.agent-status.plist`)
   - `StatusStore.swift` — `@MainActor` source of truth for active lights, `workingSessions`, 2s approval debounce timers, stale-session auto-expiry, Quiet Mode, passive watcher yield, and injectable `UserDefaults` preferences
   - `SocketServer.swift` — POSIX `AF_UNIX` `SOCK_STREAM` server (`0700` dir / `0600` socket permissions, newline-delimited JSON)
   - `SessionFileWatcher.swift` — Passive zero-hook watcher polling local Claude/Codex session files (yields automatically to real hooks)
-  - `FloatingPillWindow.swift` — `NonActivatingPanel` (`NSPanel`, `canBecomeKey = false`, `level = .statusBar`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`), persists position & resizes cleanly for all 4 formats
-  - `PillView.swift` — SwiftUI widget supporting 4 formats (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, `WorkingBorderStyle` (`Off`/`Static`/`Pulsing`), `LightGlowStyle` (`Static`/`Pulsing`), and right-click menu
+  - `FloatingPillWindow.swift` — `NonActivatingPanel` (`NSPanel`, `canBecomeKey = false`, `level = .statusBar`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`), persists position & resizes cleanly for all 4 formats; also hosts the shared `NSScreen.visibleFrame(for:)` / `clampOrigin` helpers
+  - `PillView.swift` — SwiftUI widget supporting 4 formats (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, `BorderStyle` (`Off`/`Static`/`Pulsing`, used for both Working and Base Border), `LightGlowStyle` (`Static`/`Pulsing`); the settings enums live here too (no SwiftUI `.contextMenu`: right-click shows the status-item menu)
   - `HoverPopover.swift` — Floating non-activating hover card (auto-positioned left/right or above/below depending on widget format and screen side)
   - `AppFocuser.swift` — Click-to-focus via `__CFBundleIdentifier` / `TERM_PROGRAM` fallback, plus exact iTerm2 tab/split-pane AppleScript focus (`ITERM_SESSION_ID`) and `tmux` pane selection (`TMUX_PANE`)
   - `SoundPlayer.swift` — Built-in macOS `/System/Library/Sounds/*.aiff` playback (`Glass`, `Basso`, `Ping`, `Submarine`) with configurable volume and style
-  - `NotificationManager.swift` — `UNUserNotificationCenter` banners with per-status right-side `UNNotificationAttachment` badge PNGs, prompt subtitle + reply snippet, and click-to-focus fallback via `userInfo`
+  - `NotificationManager.swift` — `UNUserNotificationCenter` banners with status emoji in title, prompt subtitle + reply snippet, and click-to-focus fallback via `userInfo`
 - `Sources/agent-status-cli/main.swift` — Fast native CLI (`set`, `working start|stop`, `clear`, `status`, `ping`, `hook agy`, `hook codex`, `hook claude`)
 - `hooks/` — Hook configs & safe JSON installers (`agy-hooks.json`, `install-agy-hooks.py`, `codex-hooks.json`, `install-codex-hooks.py`, `install-claude-hooks.py`, `pi/agent-status.ts`, `opencode/agent-status.ts` (server part, installed as `index.ts`), `opencode/tui.ts` (TUI part), `opencode/rpc.ts` (shared RPC contract))
 - `scripts/` — `build-app.sh`, `test.sh`, `install.sh`, `uninstall.sh`, `install-opencode-plugin.sh`, `generate-icon.swift`
@@ -90,7 +92,6 @@ Always run `make format` and `make ci` (or `make lint`, `make test`, and `make b
 3. **Measure before positioning**: Always use `NSHostingView` and compute `fittingSize` before calling `setFrameOrigin` / `setFrame`, clamped inside `visibleFrame` (never hardcode vertical pill dimensions in `FloatingPillWindowController`).
 4. **`.icns` generation**: `scripts/generate-icon.swift` writes `"TOC "` + modern PNG-only chunks (`ic11`, `ic12`, `ic07`, `ic13`, `ic08`, `ic14`, `ic09`, `ic10`) directly from `assets/AppIcon.png` — do **not** add `icp4`/`icp5`/`icp6` (causes garbled thumbnails in macOS `IconServices`) and do not depend on `iconutil`/`sips` (breaks in sandboxes).
 5. **Notification Center**:
-   - `UNNotificationAttachment` **moves** the attached file into its own store, so write a fresh temp PNG copy per notification from `badgePNGCache`.
    - Keep `content.sound = nil` so `SoundPlayer` remains the single source of audio (no double-ding).
    - Always include `bundleId`/`itermSessionId`/`tmuxPane` in `content.userInfo` so clicking a banner still focuses the source even if the light was already cleared.
 6. **Zero external dependencies**: Keep all runtime code pure Swift + Apple system frameworks (`AppKit`, `SwiftUI`, `Combine`, `UserNotifications`, `CoreGraphics`, `Darwin`).

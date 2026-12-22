@@ -46,6 +46,7 @@ final class TestRunner {
         testStatusStoreQuietModeAndNotifications()
         testStatusStoreClickActions()
         testSoundPlayerMapping()
+        testWidgetSettingsTables()
         testCodexCoordinatorIsolation()
         testCodexTerminalClientFocus()
         testCodexCoordinatorCapacityCleanup()
@@ -368,6 +369,10 @@ final class TestRunner {
         assertEqual(store.isLit(.done), false, "acknowledged completion does not reappear from late data")
         send("UserPromptSubmit", turn: "t2")
         assertEqual(store.workingSessions["cx-watch"] != nil, true, "watcher restarts for new root")
+        // Replace the rollout file, then append to the replacement: the watcher must follow the path.
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        try! bytes.write(to: url, options: .atomic)
+        try? await Task.sleep(nanoseconds: 250_000_000)
         bytes.append(
             Data(
                 "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"t2\",\"error\":{\"message\":\"Watch failed\"}}}\n"
@@ -470,8 +475,38 @@ final class TestRunner {
         defaults.set(true, forKey: "AgentStatus.QuietModeEnabled")
         defaults.set(Date().addingTimeInterval(-60).timeIntervalSince1970, forKey: "AgentStatus.QuietModeUntil")
         let afterExpiry = StatusStore(defaults: defaults)
-        assertEqual(afterExpiry.isQuietModeEnabled, false, "expired quiet mode resets on init")
+        assertEqual(afterExpiry.isQuietModeActive, false, "expired quiet mode resets on init")
         assertNil(afterExpiry.quietModeUntil, "expired quietModeUntil cleared")
+        assertNil(defaults.object(forKey: "AgentStatus.QuietModeEnabled"), "obsolete quiet enabled key removed")
+        assertNil(defaults.object(forKey: "AgentStatus.QuietModeUntil"), "expired quiet until key removed")
+
+        // Migration: old enabled flag without a date means "until turned off"
+        defaults.set(true, forKey: "AgentStatus.QuietModeEnabled")
+        let migratedForever = StatusStore(defaults: defaults)
+        assertEqual(migratedForever.quietModeUntil, .distantFuture, "legacy indefinite quiet mode migrates")
+        assertEqual(migratedForever.isQuietModeActive, true, "legacy indefinite quiet mode stays active")
+        assertNil(defaults.object(forKey: "AgentStatus.QuietModeEnabled"), "legacy key removed after migration")
+        assertEqual(
+            StatusStore(defaults: defaults).quietModeUntil, .distantFuture, "migrated indefinite quiet mode persists")
+
+        // Migration: old enabled flag with a future date keeps that date
+        let future = Date(timeIntervalSince1970: Date().addingTimeInterval(3600).timeIntervalSince1970.rounded())
+        defaults.set(true, forKey: "AgentStatus.QuietModeEnabled")
+        defaults.set(future.timeIntervalSince1970, forKey: "AgentStatus.QuietModeUntil")
+        assertEqual(StatusStore(defaults: defaults).quietModeUntil, future, "legacy timed quiet mode migrates")
+
+        // Migration: old disabled flag ignores a leftover date
+        defaults.set(false, forKey: "AgentStatus.QuietModeEnabled")
+        defaults.set(future.timeIntervalSince1970, forKey: "AgentStatus.QuietModeUntil")
+        assertNil(StatusStore(defaults: defaults).quietModeUntil, "legacy disabled quiet mode stays off")
+        assertNil(defaults.object(forKey: "AgentStatus.QuietModeUntil"), "legacy disabled leftover date removed")
+
+        // New schema round-trips through setQuietMode
+        let quietStore = StatusStore(defaults: defaults)
+        quietStore.setQuietMode(enabled: true)
+        assertEqual(StatusStore(defaults: defaults).isQuietModeActive, true, "indefinite quiet mode persists")
+        quietStore.setQuietMode(enabled: false)
+        assertEqual(StatusStore(defaults: defaults).isQuietModeActive, false, "quiet mode off persists")
     }
 
     private func testStatusStoreIPCAndDeduplication() {
@@ -491,7 +526,7 @@ final class TestRunner {
         // working_start creates session and clears prior finished light for same conversationId
         _ = store.handle(IPCRequest(action: .set, status: .done, agent: "agy", project: "app", conversationId: "c1"))
         assertEqual(store.isLit(.done), true, "done lit after set")
-        assertEqual(store.hasAnyActive, true, "hasAnyActive true")
+        assertEqual(!store.activeStatuses.isEmpty, true, "activeStatuses non-empty")
         assertEqual(addedEvents.count, 1, "onEventAdded fired once")
 
         _ = store.handle(IPCRequest(action: .workingStart, agent: "agy", project: "app", conversationId: "c1"))
@@ -538,7 +573,7 @@ final class TestRunner {
         assertEqual(store.isLit(.done), true, "clear by status keeps done")
 
         _ = store.handle(IPCRequest(action: .clear))
-        assertEqual(store.hasAnyActive, false, "clear all empties lights")
+        assertEqual(store.activeStatuses.isEmpty, true, "clear all empties lights")
     }
 
     private func testStatusStoreDebouncedApproval() async {
@@ -671,6 +706,37 @@ final class TestRunner {
         assertEqual(AudioVolume.off.label, "0% (Off)", "AudioVolume.off label")
         assertEqual(AudioVolume.high.label, "75%", "AudioVolume.high label")
         assertEqual(AudioVolume.high.gain, 0.75, "AudioVolume.high gain")
+    }
+
+    private func testWidgetSettingsTables() {
+        // Pre-formula per-size tables: [compact, medium, large].
+        let expected: [(String, KeyPath<PillSize, CGFloat>, [CGFloat])] = [
+            ("ledDiameter", \.ledDiameter, [18, 26, 34]),
+            ("glowFrame", \.glowFrame, [24, 34, 44]),
+            ("spacing", \.spacing, [8, 10, 12]),
+            ("verticalPadding", \.verticalPadding, [10, 12, 14]),
+            ("horizontalPadding", \.horizontalPadding, [9, 11, 13]),
+            ("badgeSize", \.badgeSize, [12, 15, 18]),
+            ("gripDotSize", \.gripDotSize, [2.5, 3.0, 3.5]),
+            ("gridCornerRadius", \.gridCornerRadius, [16, 20, 24]),
+        ]
+        for (name, keyPath, values) in expected {
+            assertEqual(PillSize.allCases.map { $0[keyPath: keyPath] }, values, "PillSize.\(name)")
+        }
+
+        assertEqual(PillSize.allCases.map(\.label), ["Compact", "Medium", "Large"], "PillSize labels")
+        assertEqual(BorderStyle.allCases.map(\.label), ["Off", "Static", "Pulsing"], "BorderStyle labels")
+        assertEqual(BorderStyle.allCases.map(\.rawValue), ["off", "static", "pulsing"], "BorderStyle raw values")
+        assertEqual(LightGlowStyle.allCases.map(\.label), ["Static", "Pulsing"], "LightGlowStyle labels")
+        assertEqual(WidgetTheme.allCases.map(\.label), ["Dark", "Light", "System"], "WidgetTheme labels")
+        assertEqual(BaseBorderIntensity.allCases.map(\.label), ["Subtle", "Strong"], "BaseBorderIntensity labels")
+        assertEqual(
+            BaseBorderColor.allCases.map(\.label), ["Rainbow", "Blue", "Green", "Red", "Beige", "Purple"],
+            "BaseBorderColor labels")
+        assertEqual(WidgetFormat.grid.label, "2×2 Grid", "WidgetFormat keeps its explicit label")
+        assertEqual(AudioStyle.same.label, "All the same ding", "AudioStyle keeps its explicit label")
+        assertEqual(WidgetFormat.star.id, "star", "rawValue id")
+        assertEqual(WorkingTimeout.never.id, 0, "Int rawValue id")
     }
 
     private func runCodexCLI(_ payload: Data, socketPath: String) async -> (Int32, String, String) {

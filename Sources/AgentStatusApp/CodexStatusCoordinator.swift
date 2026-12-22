@@ -30,7 +30,7 @@ final class CodexStatusCoordinator {
 
     func handle(_ request: IPCRequest) -> IPCResponse {
         guard request.agent == "codex", let event = request.codexEvent else { return store.handle(request) }
-        guard let id = CodexText.nonEmpty(request.conversationId), CodexHookProcessor.events.contains(event.name),
+        guard let id = request.conversationId.nonBlank, CodexHookProcessor.events.contains(event.name),
             event.agentId == nil, event.timestamp.isFinite
         else { return snapshot() }
 
@@ -40,16 +40,14 @@ final class CodexStatusCoordinator {
             {
                 return snapshot()
             }
-            guard let path = CodexText.nonEmpty(event.transcriptPath) else { return snapshot() }
+            guard let path = event.transcriptPath.nonBlank else { return snapshot() }
             let url = URL(fileURLWithPath: path)
             guard let metadata = CodexRolloutReader.metadata(at: url), metadata.sessionId == id,
                 metadata.supportsHookIntegration
             else { return snapshot() }
             pruneSessions()
             guard sessions.count < 256 else { return snapshot() }
-            let project =
-                metadata.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
-                .flatMap(CodexText.nonEmpty) ?? request.project ?? "codex"
+            let project = metadata.project ?? request.project ?? "codex"
             let state = CodexSessionState(retiredTurnId: expiredTurns.removeValue(forKey: id))
             expiredSessionIds.removeAll { $0 == id }
             sessions[id] = Session(state: state, url: url, project: project, focus: request.focus, updatedAt: now())
@@ -69,9 +67,7 @@ final class CodexStatusCoordinator {
                     metadata.supportsHookIntegration
                 else { return snapshot() }
                 session.url = url
-                session.project =
-                    metadata.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
-                    .flatMap(CodexText.nonEmpty) ?? session.project
+                session.project = metadata.project ?? session.project
             }
             session.focus = request.focus ?? session.focus
             session.latestEventTime = event.timestamp

@@ -16,37 +16,26 @@ public enum PassiveSessionState: Equatable, Sendable {
     }
 }
 
-/// Pure local JSONL session-file parser for Claude Code (`~/.claude/projects/.../*.jsonl`)
-/// and OpenAI Codex CLI (`~/.codex/sessions/.../rollout-*.jsonl`).
-/// Reads only the metadata header and tail of recently modified local files.
+/// Pure local JSONL session-file parser for Claude Code (`~/.claude/projects/.../*.jsonl`).
+/// Reads only the tail of recently modified local files. Codex rollouts use `CodexRolloutReader.passiveState`.
 public enum SessionFileParser {
     private static let tailReadBytes = 32_768
-    private static let headReadBytes = 4_096
-
-    // MARK: - Claude Code
 
     /// Parses a Claude Code JSONL transcript file into a passive session state.
     public static func parseClaudeSession(fileURL: URL, modifiedAt: Date = Date()) -> PassiveSessionState? {
-        let lines = readTailLines(fileURL: fileURL)
-        guard !lines.isEmpty else { return nil }
-
+        let records = JSONLines.tailRecords(at: fileURL, limit: tailReadBytes, includeUnterminated: true)
         let fallbackId = fileURL.deletingPathExtension().lastPathComponent
         var sessionId = fallbackId
         var project = fallbackProjectFromClaudePath(fileURL)
-        var detected: PassiveSessionState?
+        // The most recent meaningful turn event: nil status means Working.
+        var detected: (status: LightStatus?, detail: String?)?
 
         // Walk backwards to find the most recent meaningful turn event + metadata
-        for line in lines.reversed() {
-            guard let data = line.data(using: .utf8),
-                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else {
-                continue
-            }
-
-            if sessionId == fallbackId, let sid = nonEmpty(obj["sessionId"] as? String) {
+        for obj in records.reversed() {
+            if sessionId == fallbackId, let sid = (obj["sessionId"] as? String).nonBlank {
                 sessionId = sid
             }
-            if let cwd = nonEmpty(obj["cwd"] as? String) {
+            if let cwd = (obj["cwd"] as? String).nonBlank {
                 let candidate = URL(fileURLWithPath: cwd).lastPathComponent
                 if !candidate.isEmpty {
                     project = candidate
@@ -61,44 +50,25 @@ public enum SessionFileParser {
                 continue
             }
 
-            let entryType = (obj["type"] as? String)?.lowercased() ?? ""
-
-            switch entryType {
-            case "progress":
-                detected = .working(agent: "claude", project: project, sessionId: sessionId, updatedAt: modifiedAt)
-
-            case "user":
-                // User prompt or tool_result means Claude is actively processing
-                detected = .working(agent: "claude", project: project, sessionId: sessionId, updatedAt: modifiedAt)
+            switch (obj["type"] as? String)?.lowercased() ?? "" {
+            case "progress", "user":
+                // Progress, a user prompt or a tool_result means Claude is actively processing
+                detected = (nil, nil)
 
             case "assistant":
                 let message = obj["message"] as? [String: Any]
                 let stopReason = (message?["stop_reason"] as? String)?.lowercased()
-                let text = extractClaudeAssistantText(from: message)
-
                 if stopReason == "tool_use" || stopReason == nil || stopReason?.isEmpty == true {
-                    detected = .working(agent: "claude", project: project, sessionId: sessionId, updatedAt: modifiedAt)
+                    detected = (nil, nil)
                 } else if stopReason == "max_tokens" {
-                    detected = .finished(
-                        status: .failed,
-                        agent: "claude",
-                        project: project,
-                        sessionId: sessionId,
-                        detail: "Max tokens reached",
-                        updatedAt: modifiedAt
-                    )
+                    detected = (.failed, "Max tokens reached")
                 } else {
-                    let status: LightStatus = looksLikeQuestion(text) ? .question : .done
+                    let text = extractClaudeAssistantText(from: message)
+                    let isQuestion = text.map(AgyHookProcessor.textEndsWithQuestion) ?? false
                     let detail =
-                        firstSummaryLine(text) ?? (status == .question ? "Waiting for your answer" : "Turn finished")
-                    detected = .finished(
-                        status: status,
-                        agent: "claude",
-                        project: project,
-                        sessionId: sessionId,
-                        detail: detail,
-                        updatedAt: modifiedAt
-                    )
+                        text.flatMap { AgyHookProcessor.summarizeSingleLine($0, maxLength: 120) }
+                        ?? (isQuestion ? "Waiting for your answer" : "Turn finished")
+                    detected = (isQuestion ? .question : .done, detail)
                 }
 
             default:
@@ -106,53 +76,16 @@ public enum SessionFileParser {
             }
         }
 
-        // Re-apply resolved sessionId/project if found on an earlier line
-        guard let result = detected else { return nil }
-        switch result {
-        case .working(let agent, _, _, let updatedAt):
-            return .working(agent: agent, project: project, sessionId: sessionId, updatedAt: updatedAt)
-        case .finished(let status, let agent, _, _, let detail, let updatedAt):
-            return .finished(
-                status: status, agent: agent, project: project, sessionId: sessionId, detail: detail,
-                updatedAt: updatedAt)
-        case .cleared:
-            return .cleared(sessionId: sessionId)
+        guard let detected else { return nil }
+        guard let status = detected.status else {
+            return .working(agent: "claude", project: project, sessionId: sessionId, updatedAt: modifiedAt)
         }
-    }
-
-    // MARK: - OpenAI Codex CLI
-
-    /// Parses a Codex rollout JSONL file into a passive session state.
-    public static func parseCodexSession(fileURL: URL, modifiedAt: Date = Date()) -> PassiveSessionState? {
-        CodexRolloutReader.passiveState(at: fileURL, modifiedAt: modifiedAt)
+        return .finished(
+            status: status, agent: "claude", project: project, sessionId: sessionId, detail: detected.detail,
+            updatedAt: modifiedAt)
     }
 
     // MARK: - Helpers
-
-    private static func readHeadLines(fileURL: URL) -> [String] {
-        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return [] }
-        defer { try? handle.close() }
-        let data = (try? handle.read(upToCount: headReadBytes)) ?? Data()
-        guard let text = String(data: data, encoding: .utf8) else { return [] }
-        return text.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-    }
-
-    private static func readTailLines(fileURL: URL) -> [String] {
-        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return [] }
-        defer { try? handle.close() }
-        let fileSize = (try? handle.seekToEnd()) ?? 0
-        guard fileSize > 0 else { return [] }
-        let offset = fileSize > UInt64(tailReadBytes) ? (fileSize - UInt64(tailReadBytes)) : 0
-        try? handle.seek(toOffset: offset)
-        let data = (try? handle.readToEnd()) ?? Data()
-        guard let text = String(data: data, encoding: .utf8) else { return [] }
-        var lines = text.components(separatedBy: .newlines)
-        // If we started mid-file, drop the first potentially truncated line
-        if offset > 0 && !lines.isEmpty {
-            lines.removeFirst()
-        }
-        return lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-    }
 
     private static func fallbackProjectFromClaudePath(_ fileURL: URL) -> String {
         let dirName = fileURL.deletingLastPathComponent().lastPathComponent
@@ -166,56 +99,15 @@ public enum SessionFileParser {
     private static func extractClaudeAssistantText(from message: [String: Any]?) -> String? {
         guard let content = message?["content"] else { return nil }
         if let str = content as? String {
-            return nonEmpty(str)
+            return Optional(str).nonBlank
         }
         if let blocks = content as? [[String: Any]] {
             let texts = blocks.compactMap { block -> String? in
                 guard (block["type"] as? String) == "text" else { return nil }
-                return nonEmpty(block["text"] as? String)
+                return (block["text"] as? String).nonBlank
             }
             return texts.isEmpty ? nil : texts.joined(separator: "\n")
         }
         return nil
-    }
-
-    private static func extractCodexMessageText(from payload: [String: Any]?) -> String? {
-        guard let content = payload?["content"] as? [[String: Any]] else { return nil }
-        let texts = content.compactMap { block -> String? in
-            nonEmpty(block["text"] as? String)
-        }
-        return texts.isEmpty ? nil : texts.joined(separator: "\n")
-    }
-
-    private static func looksLikeQuestion(_ text: String?) -> Bool {
-        guard let text else { return false }
-        let lastLine =
-            text
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .last(where: { !$0.isEmpty })
-        guard let lastLine else { return false }
-        let trimmed = lastLine.trimmingCharacters(in: CharacterSet(charactersIn: "\"'”’*_`)]"))
-        return trimmed.hasSuffix("?")
-    }
-
-    private static func firstSummaryLine(_ text: String?) -> String? {
-        guard let text else { return nil }
-        let line =
-            text
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first(where: { !$0.isEmpty })
-        guard let line, !line.isEmpty else { return nil }
-        if line.count > 120 {
-            return String(line.prefix(119)) + "…"
-        }
-        return line
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else {
-            return nil
-        }
-        return v
     }
 }

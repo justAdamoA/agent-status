@@ -2,7 +2,7 @@
 
 [← Back to README](../README.md)
 
-All visual and audio preferences are available from both the **menu bar icon** and the **right-click context menu** on the floating widget, and persist automatically across restarts in standard macOS `UserDefaults` (`com.justadamoa.agent-status`).
+All visual and audio preferences are available from the same menu, opened from either the **menu bar icon** or a **right-click** (or Control-click) on the floating widget, and persist automatically across restarts in standard macOS `UserDefaults` (`com.justadamoa.agent-status`).
 
 | Setting | Options | Default | Notes |
 | --- | --- | --- | --- |
@@ -18,12 +18,12 @@ All visual and audio preferences are available from both the **menu bar icon** a
 | **Quiet Mode** | Until turned off, `15m`, `30m`, `1h`, `2h` | Off | Silences both audio and macOS notification banners (lights stay active) |
 | **Audio → Volume** | `0% (Off)`, `25%`, `50%`, `75%`, `100%` | `75%` | Selecting a non-zero volume plays a quick preview ding |
 | **Audio → Style** | `All the same ding`, `Different per status` | `Different per status` | Same: `Glass` for all · Different: 🟢 `Glass`, 🔴 `Basso`, 🔵 `Ping`, 🟡 `Submarine` |
-| **Audio → Preview** | Preview Done / Failed / Question / Approval | — | Menu bar only; plays each status sound at the current volume |
+| **Audio → Preview** | Preview Done / Failed / Question / Approval | — | Plays each status sound at the current volume |
 | **Notifications → Enabled** | On / Off | On | Master switch to enable or completely disable top-right macOS notification banners |
 | **Notifications → Types** | 🟢 `Done`, 🔴 `Failed`, 🔵 `Question`, 🟡 `Approval` | All checked | Toggle macOS notification banners per status; clicking a banner focuses that terminal and clears the light |
-| **Watch Session Files** | On / Off | On | Menu bar only; passively watches local Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) files as a zero-hook fallback (yields automatically when hooks are active) |
-| **Test Lights** | Trigger Done / Failed / Question / Approval, Trigger All 4, Test/Stop Working Border | — | Quickly preview lights, sounds, and the working border |
+| **Watch Session Files** | On / Off | On | Passively watches local Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) files as a zero-hook fallback (yields automatically when hooks are active) |
+| **Test Lights** | Trigger Done / Failed / Question / Approval, Trigger All 4, Test/Stop Working Border | — | Quickly preview lights, sounds, notifications, and the working border |
 | **Clear All** (`⌘K`) | — | — | Clears all 4 lights, all working sessions (orange border), and any pending approval timers |
 | **Show / Hide Widget** | — | Shown | Hides the floating widget while keeping the menu bar indicator active |
 | **Reset Position** | — | — | Moves the widget back to the right edge of the display your cursor is on |
-| **Launch at Login** | On / Off | Off | Menu bar only; installs/removes `~/Library/LaunchAgents/com.justadamoa.agent-status.plist` |
+| **Launch at Login** | On / Off | Off | Installs/removes `~/Library/LaunchAgents/com.justadamoa.agent-status.plist` |

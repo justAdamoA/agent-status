@@ -22,6 +22,12 @@ if [ -z "$APP_VERSION" ]; then
 fi
 APP_VERSION="${APP_VERSION:-0.1.0}"
 
+APP_BUILD="${AGENT_STATUS_BUILD:-}"
+if [ -z "$APP_BUILD" ]; then
+    APP_BUILD="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || true)"
+fi
+APP_BUILD="${APP_BUILD:-2}"
+
 cat > "$BUILD_DIR/cli-Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -118,7 +124,7 @@ cat > "$CONTENTS_DIR/Info.plist" << EOF
     <key>CFBundleShortVersionString</key>
     <string>$APP_VERSION</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$APP_BUILD</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>

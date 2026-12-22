@@ -3,6 +3,42 @@ import AppKit
 import Combine
 import Foundation
 
+/// Menu item that runs a closure instead of dispatching a selector on a target.
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(_ title: String, key: String = "", handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: key)
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    @objc private func fire() {
+        handler()
+    }
+}
+
+/// A settings enum shown as a checkmarked submenu.
+private protocol MenuChoice: CaseIterable, Equatable {
+    var label: String { get }
+}
+
+extension WidgetFormat: MenuChoice {}
+extension PillSize: MenuChoice {}
+extension WidgetTheme: MenuChoice {}
+extension BorderStyle: MenuChoice {}
+extension WorkingTimeout: MenuChoice {}
+extension BaseBorderIntensity: MenuChoice {}
+extension BaseBorderColor: MenuChoice {}
+extension LightGlowStyle: MenuChoice {}
+extension AudioVolume: MenuChoice {}
+extension AudioStyle: MenuChoice {}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = StatusStore()
@@ -129,64 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 } else if self.hoveredLight == nil {
                     self.hoverController.scheduleHide()
                 }
-            },
-            onSelectFormat: { [weak self] newFormat in
-                self?.setWidgetFormat(newFormat)
-            },
-            onSelectSize: { [weak self] newSize in
-                self?.setPillSize(newSize)
-            },
-            onSelectTheme: { [weak self] theme in
-                self?.store.widgetTheme = theme
-            },
-            onToggleLEDSymbols: { [weak self] in
-                self?.store.showLEDSymbols.toggle()
-            },
-            onSelectVolume: { [weak self] vol in
-                self?.setAudioVolume(vol)
-            },
-            onSelectAudioStyle: { [weak self] style in
-                self?.setAudioStyle(style)
-            },
-            onToggleMuteAudio: { [weak self] in
-                self?.toggleMuteAudio()
-            },
-            onToggleQuietMode: { [weak self] in
-                self?.toggleQuietMode()
-            },
-            onSelectQuietDuration: { [weak self] duration in
-                self?.enableQuietMode(for: duration)
-            },
-            onSelectWorkingBorder: { [weak self] style in
-                self?.store.workingBorderStyle = style
-                self?.updateMenuBarIcon()
-            },
-            onSelectWorkingTimeout: { [weak self] timeout in
-                self?.store.workingTimeout = timeout
-            },
-            onSelectBaseBorderStyle: { [weak self] style in
-                self?.store.baseBorderStyle = style
-            },
-            onSelectBaseBorderIntensity: { [weak self] intensity in
-                self?.store.baseBorderIntensity = intensity
-            },
-            onSelectBaseBorderColor: { [weak self] color in
-                self?.store.baseBorderColor = color
-            },
-            onSelectLightGlow: { [weak self] style in
-                self?.store.lightGlowStyle = style
-            },
-            onToggleNotificationsEnabled: { [weak self] in
-                self?.toggleNotificationsEnabled()
-            },
-            onToggleNotificationType: { [weak self] status in
-                self?.store.toggleNotificationType(status)
-            },
-            onClearAll: { [weak self] in self?.store.clear() },
-            onTestAll: { [weak self] in self?.triggerTestAll() },
-            onToggleTestWorking: { [weak self] in self?.toggleTestWorking() },
-            onHide: { [weak self] in self?.pillController.hide() },
-            onQuit: { NSApp.terminate(nil) }
+            }
         )
 
         pillController = FloatingPillWindowController(rootView: pillView)
@@ -222,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             .store(in: &cancellables)
         store.$isAudioMuted
-            .combineLatest(store.$isQuietModeEnabled, store.$quietModeUntil)
+            .combineLatest(store.$quietModeUntil, store.$workingBorderStyle)
             .receive(on: RunLoop.main)
             .sink { [weak self] _, _, _ in
                 self?.updateMenuBarIcon()
@@ -300,9 +279,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         updateMenuBarIcon()
 
+        // One menu for the status item and the widget's right-click; rebuilt in `menuNeedsUpdate`.
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        pillController.contextMenu = menu
     }
 
     private func updateMenuBarIcon() {
@@ -333,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func makeMenuBarIcon(activeStatuses: Set<LightStatus>, isWorking: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let hasColor = !activeStatuses.isEmpty || isWorking
-        let workingOrange = NSColor(calibratedRed: 1.0, green: 0.56, blue: 0.14, alpha: 1.0)
+        let workingOrange = NSColor(calibratedRed: 1.0, green: 0.56, blue: 0.14, alpha: 1.0) // = Color.workingOrange
         let image = NSImage(size: size, flipped: false) { _ in
             // Outer 2×2 rounded-square housing
             let boxRect = NSRect(x: 1.5, y: 1.5, width: 15.0, height: 15.0)
@@ -392,6 +373,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - NSMenuDelegate
 
+    func menuWillOpen(_ menu: NSMenu) {
+        hoverController.hideImmediately()
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
@@ -405,497 +390,216 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             for session in working {
                 let title = "🟠 Working — \(session.agent) · \(session.project) (\(session.formattedDuration()))"
-                let item = NSMenuItem(title: title, action: #selector(menuClickWorking(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = session
-                menu.addItem(item)
+                menu.addItem(ClosureMenuItem(title) { AppFocuser.focus(session.focus) })
             }
             for event in allActive {
                 let title = "\(event.status.emoji) \(event.status.label) — \(event.agent) · \(event.project)"
-                let item = NSMenuItem(title: title, action: #selector(menuClickEvent(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = event
-                menu.addItem(item)
+                menu.addItem(
+                    ClosureMenuItem(title) { [weak self] in
+                        guard let self else { return }
+                        AppFocuser.focus(self.store.clickEvent(event))
+                    })
             }
             menu.addItem(.separator())
-            let clearItem = NSMenuItem(title: "Clear All", action: #selector(menuClearAll), keyEquivalent: "k")
-            clearItem.target = self
-            menu.addItem(clearItem)
+            menu.addItem(ClosureMenuItem("Clear All", key: "k") { [weak self] in self?.store.clear() })
         }
 
         menu.addItem(.separator())
 
-        let toggleTitle = pillController.isVisible ? "Hide Widget" : "Show Widget"
-        let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(menuTogglePill), keyEquivalent: "")
-        toggleItem.target = self
-        menu.addItem(toggleItem)
+        menu.addItem(
+            ClosureMenuItem(pillController.isVisible ? "Hide Widget" : "Show Widget") { [weak self] in
+                guard let self else { return }
+                self.pillController.isVisible ? self.pillController.hide() : self.pillController.show()
+            })
+        menu.addItem(
+            ClosureMenuItem("Reset Position") { [weak self] in
+                self?.pillController.resetPosition()
+                self?.pillController.show()
+            })
 
-        let resetPosItem = NSMenuItem(title: "Reset Position", action: #selector(menuResetPosition), keyEquivalent: "")
-        resetPosItem.target = self
-        menu.addItem(resetPosItem)
-
-        // Format submenu (above Size)
-        let formatMenu = NSMenu()
-        for option in WidgetFormat.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectWidgetFormat(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.widgetFormat == option) ? .on : .off
-            formatMenu.addItem(item)
+        addChoiceSubmenu(to: menu, "Format", current: store.widgetFormat) { [weak self] in
+            self?.setWidgetFormat($0)
         }
-        let formatRoot = NSMenuItem(title: "Format", action: nil, keyEquivalent: "")
-        formatRoot.submenu = formatMenu
-        menu.addItem(formatRoot)
-
-        // Size submenu
-        let sizeMenu = NSMenu()
-        for option in PillSize.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectPillSize(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.pillSize == option) ? .on : .off
-            sizeMenu.addItem(item)
+        addChoiceSubmenu(to: menu, "Size", current: store.pillSize) { [weak self] in self?.setPillSize($0) }
+        addChoiceSubmenu(to: menu, "Theme", current: store.widgetTheme) { [weak self] in self?.store.widgetTheme = $0 }
+        addToggle(to: menu, "LED Symbols", isOn: store.showLEDSymbols) { [weak self] in
+            self?.store.showLEDSymbols.toggle()
         }
-        let sizeRoot = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
-        sizeRoot.submenu = sizeMenu
-        menu.addItem(sizeRoot)
 
-        // Theme submenu
-        let themeMenu = NSMenu()
-        for option in WidgetTheme.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectTheme(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.widgetTheme == option) ? .on : .off
-            themeMenu.addItem(item)
-        }
-        let themeRoot = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
-        themeRoot.submenu = themeMenu
-        menu.addItem(themeRoot)
-
-        // LED Symbols toggle
-        let symbolsItem = NSMenuItem(
-            title: "LED Symbols",
-            action: #selector(menuToggleLEDSymbols),
-            keyEquivalent: ""
-        )
-        symbolsItem.target = self
-        symbolsItem.state = store.showLEDSymbols ? .on : .off
-        menu.addItem(symbolsItem)
-
-        // Working Border submenu
-        let borderMenu = NSMenu()
-        for option in WorkingBorderStyle.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectWorkingBorder(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.workingBorderStyle == option) ? .on : .off
-            borderMenu.addItem(item)
+        let borderMenu = addChoiceSubmenu(to: menu, "Working Border", current: store.workingBorderStyle) {
+            [weak self] in self?.store.workingBorderStyle = $0
         }
         borderMenu.addItem(.separator())
-        let timeoutMenu = NSMenu()
-        for option in WorkingTimeout.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectWorkingTimeout(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.workingTimeout == option) ? .on : .off
-            timeoutMenu.addItem(item)
+        addChoiceSubmenu(to: borderMenu, "Auto-Expire", current: store.workingTimeout) { [weak self] in
+            self?.store.workingTimeout = $0
         }
-        let timeoutRoot = NSMenuItem(title: "Auto-Expire", action: nil, keyEquivalent: "")
-        timeoutRoot.submenu = timeoutMenu
-        borderMenu.addItem(timeoutRoot)
 
-        let borderRoot = NSMenuItem(title: "Working Border", action: nil, keyEquivalent: "")
-        borderRoot.submenu = borderMenu
-        menu.addItem(borderRoot)
-
-        // Base Border submenu
-        let baseBorderMenu = NSMenu()
-        for option in BaseBorderStyle.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectBaseBorderStyle(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.baseBorderStyle == option) ? .on : .off
-            baseBorderMenu.addItem(item)
+        let baseBorderMenu = addChoiceSubmenu(to: menu, "Base Border", current: store.baseBorderStyle) {
+            [weak self] in self?.store.baseBorderStyle = $0
         }
         baseBorderMenu.addItem(.separator())
-        let baseIntensityMenu = NSMenu()
-        for option in BaseBorderIntensity.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectBaseBorderIntensity(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.baseBorderIntensity == option) ? .on : .off
-            baseIntensityMenu.addItem(item)
+        addChoiceSubmenu(to: baseBorderMenu, "Intensity", current: store.baseBorderIntensity) { [weak self] in
+            self?.store.baseBorderIntensity = $0
         }
-        let baseIntensityRoot = NSMenuItem(title: "Intensity", action: nil, keyEquivalent: "")
-        baseIntensityRoot.submenu = baseIntensityMenu
-        baseBorderMenu.addItem(baseIntensityRoot)
-
-        let baseColorMenu = NSMenu()
-        for option in BaseBorderColor.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectBaseBorderColor(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.baseBorderColor == option) ? .on : .off
-            baseColorMenu.addItem(item)
+        addChoiceSubmenu(to: baseBorderMenu, "Color", current: store.baseBorderColor) { [weak self] in
+            self?.store.baseBorderColor = $0
         }
-        let baseColorRoot = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
-        baseColorRoot.submenu = baseColorMenu
-        baseBorderMenu.addItem(baseColorRoot)
 
-        let baseBorderRoot = NSMenuItem(title: "Base Border", action: nil, keyEquivalent: "")
-        baseBorderRoot.submenu = baseBorderMenu
-        menu.addItem(baseBorderRoot)
-
-        // Light Glow submenu
-        let glowMenu = NSMenu()
-        for option in LightGlowStyle.allCases {
-            let item = NSMenuItem(
-                title: option.label,
-                action: #selector(menuSelectLightGlow(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = (store.lightGlowStyle == option) ? .on : .off
-            glowMenu.addItem(item)
+        addChoiceSubmenu(to: menu, "Light Glow", current: store.lightGlowStyle) { [weak self] in
+            self?.store.lightGlowStyle = $0
         }
-        let glowRoot = NSMenuItem(title: "Light Glow", action: nil, keyEquivalent: "")
-        glowRoot.submenu = glowMenu
-        menu.addItem(glowRoot)
 
         menu.addItem(.separator())
 
         // Top-level Mute Audio toggle (preserves saved volume)
-        let muteAudioItem = NSMenuItem(
-            title: "Mute Audio",
-            action: #selector(menuToggleMuteAudio),
-            keyEquivalent: ""
-        )
-        muteAudioItem.target = self
-        muteAudioItem.state = store.isAudioMuted ? .on : .off
-        menu.addItem(muteAudioItem)
+        addToggle(to: menu, "Mute Audio", isOn: store.isAudioMuted) { [weak self] in self?.store.toggleAudioMuted() }
 
         // Top-level Quiet Mode (silences audio + notification banners, optional duration)
-        let quietMenu = NSMenu()
-        let quietToggleItem = NSMenuItem(
-            title: store.isQuietModeActive ? "Turn Off Quiet Mode" : "Turn On (Until Turned Off)",
-            action: #selector(menuToggleQuietMode),
-            keyEquivalent: ""
-        )
-        quietToggleItem.target = self
-        quietToggleItem.state = store.isQuietModeActive ? .on : .off
-        quietMenu.addItem(quietToggleItem)
+        let quietMenu = addSubmenu(
+            to: menu, store.quietModeStatusSuffix.map { "Quiet Mode (\($0))" } ?? "Quiet Mode")
+        addToggle(
+            to: quietMenu,
+            store.isQuietModeActive ? "Turn Off Quiet Mode" : "Turn On (Until Turned Off)",
+            isOn: store.isQuietModeActive
+        ) { [weak self] in self?.store.toggleQuietMode() }
         quietMenu.addItem(.separator())
         for duration in QuietModeDuration.allCases {
-            let item = NSMenuItem(
-                title: duration.label,
-                action: #selector(menuSelectQuietDuration(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = duration.rawValue
-            quietMenu.addItem(item)
+            quietMenu.addItem(
+                ClosureMenuItem(duration.label) { [weak self] in
+                    self?.store.setQuietMode(enabled: true, durationSeconds: TimeInterval(duration.rawValue))
+                })
         }
-        let quietTitle = store.quietModeStatusSuffix.map { "Quiet Mode (\($0))" } ?? "Quiet Mode"
-        let quietRoot = NSMenuItem(title: quietTitle, action: nil, keyEquivalent: "")
-        quietRoot.submenu = quietMenu
-        menu.addItem(quietRoot)
 
         menu.addItem(.separator())
 
         // Audio submenu (right under Mute/Quiet)
-        let audioMenu = NSMenu()
-
-        let volumeMenu = NSMenu()
-        for vol in AudioVolume.allCases {
-            let item = NSMenuItem(
-                title: vol.label,
-                action: #selector(menuSelectAudioVolume(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = vol.rawValue
-            item.state = (store.audioVolume == vol) ? .on : .off
-            volumeMenu.addItem(item)
+        let audioMenu = addSubmenu(to: menu, "Audio")
+        audioMenu.autoenablesItems = false
+        addChoiceSubmenu(to: audioMenu, "Volume", current: store.audioVolume) { [weak self] in
+            self?.setAudioVolume($0)
         }
-        let volumeRoot = NSMenuItem(title: "Volume", action: nil, keyEquivalent: "")
-        volumeRoot.submenu = volumeMenu
-        audioMenu.addItem(volumeRoot)
-
-        let styleMenu = NSMenu()
-        for style in AudioStyle.allCases {
-            let item = NSMenuItem(
-                title: style.label,
-                action: #selector(menuSelectAudioStyle(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = style.rawValue
-            item.state = (store.audioStyle == style) ? .on : .off
-            styleMenu.addItem(item)
+        addChoiceSubmenu(to: audioMenu, "Style", current: store.audioStyle) { [weak self] in
+            self?.setAudioStyle($0)
         }
-        let styleRoot = NSMenuItem(title: "Style", action: nil, keyEquivalent: "")
-        styleRoot.submenu = styleMenu
-        audioMenu.addItem(styleRoot)
-
         audioMenu.addItem(.separator())
         for status in LightStatus.allCases {
             let soundName = SoundPlayer.soundName(for: status, style: store.audioStyle)
-            let item = NSMenuItem(
-                title: "Preview \(status.emoji) \(status.label) (\(soundName))",
-                action: #selector(menuPreviewSound(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = status.rawValue
+            let item = ClosureMenuItem("Preview \(status.emoji) \(status.label) (\(soundName))") { [weak self] in
+                guard let self else { return }
+                self.soundPlayer.play(for: status, volume: self.store.audioVolume, style: self.store.audioStyle)
+            }
             item.isEnabled = (store.audioVolume != .off)
             audioMenu.addItem(item)
         }
 
-        let audioRoot = NSMenuItem(title: "Audio", action: nil, keyEquivalent: "")
-        audioRoot.submenu = audioMenu
-        menu.addItem(audioRoot)
-
         // Notifications submenu (right under Audio)
-        let notifMenu = NSMenu()
+        let notifMenu = addSubmenu(to: menu, "Notifications")
         notifMenu.autoenablesItems = false
-
-        let enabledItem = NSMenuItem(
-            title: "Enabled",
-            action: #selector(menuToggleNotificationsEnabled),
-            keyEquivalent: ""
-        )
-        enabledItem.target = self
-        enabledItem.state = store.notificationsEnabled ? .on : .off
-        notifMenu.addItem(enabledItem)
-
+        addToggle(to: notifMenu, "Enabled", isOn: store.notificationsEnabled) { [weak self] in
+            self?.toggleNotificationsEnabled()
+        }
         notifMenu.addItem(.separator())
         for status in LightStatus.allCases {
-            let item = NSMenuItem(
-                title: "\(status.emoji) \(status.label)",
-                action: #selector(menuToggleNotificationType(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = status.rawValue
-            item.state = store.enabledNotificationTypes.contains(status) ? .on : .off
+            let item = addToggle(
+                to: notifMenu, "\(status.emoji) \(status.label)", isOn: store.enabledNotificationTypes.contains(status)
+            ) { [weak self] in self?.store.toggleNotificationType(status) }
             item.isEnabled = store.notificationsEnabled
-            notifMenu.addItem(item)
         }
-
         notifMenu.addItem(.separator())
         notificationManager.refreshAuthorizationStatus()
         let permStatusItem = NSMenuItem(title: notificationManager.authStatusLabel, action: nil, keyEquivalent: "")
         permStatusItem.isEnabled = false
         notifMenu.addItem(permStatusItem)
-
-        let openSettingsItem = NSMenuItem(
-            title: "macOS Notification Settings...",
-            action: #selector(menuOpenNotificationSettings),
-            keyEquivalent: ""
-        )
-        openSettingsItem.target = self
-        notifMenu.addItem(openSettingsItem)
-
-        let notifRoot = NSMenuItem(title: "Notifications", action: nil, keyEquivalent: "")
-        notifRoot.submenu = notifMenu
-        menu.addItem(notifRoot)
+        notifMenu.addItem(
+            ClosureMenuItem("macOS Notification Settings...") { [weak self] in
+                self?.notificationManager.openSystemNotificationSettings()
+            })
 
         // Passive session-file watcher toggle (Claude Code / Codex fallback without hooks)
-        let watcherItem = NSMenuItem(
-            title: "Watch Session Files (Claude / Codex)",
-            action: #selector(menuTogglePassiveWatcher),
-            keyEquivalent: ""
-        )
-        watcherItem.target = self
-        watcherItem.state = store.passiveWatcherEnabled ? .on : .off
-        menu.addItem(watcherItem)
+        addToggle(to: menu, "Watch Session Files (Claude / Codex)", isOn: store.passiveWatcherEnabled) {
+            [weak self] in self?.togglePassiveWatcher()
+        }
 
         // Test Lights submenu
-        let testMenu = NSMenu()
+        let testMenu = addSubmenu(to: menu, "Test Lights")
         for status in LightStatus.allCases {
-            let item = NSMenuItem(
-                title: "\(status.emoji) Trigger \(status.label)",
-                action: #selector(menuTestSingle(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = status.rawValue
-            testMenu.addItem(item)
+            testMenu.addItem(
+                ClosureMenuItem("\(status.emoji) Trigger \(status.label)") { [weak self] in
+                    self?.store.addEvent(
+                        StatusEvent(
+                            status: status,
+                            agent: "test",
+                            project: "demo",
+                            detail: "Manual test trigger",
+                            focus: FocusTarget.fromEnvironment()
+                        ))
+                })
         }
         testMenu.addItem(.separator())
-        let testAllItem = NSMenuItem(title: "Trigger All 4", action: #selector(menuTestAll), keyEquivalent: "")
-        testAllItem.target = self
-        testMenu.addItem(testAllItem)
-        let testWorkingItem = NSMenuItem(
-            title: store.isWorking ? "🟠 Stop Working Border" : "🟠 Test Working Border",
-            action: #selector(menuToggleTestWorking),
-            keyEquivalent: ""
-        )
-        testWorkingItem.target = self
-        testMenu.addItem(testWorkingItem)
-
-        let testRoot = NSMenuItem(title: "Test Lights", action: nil, keyEquivalent: "")
-        testRoot.submenu = testMenu
-        menu.addItem(testRoot)
+        testMenu.addItem(ClosureMenuItem("Trigger All 4") { [weak self] in self?.triggerTestAll() })
+        testMenu.addItem(
+            ClosureMenuItem(store.isWorking ? "🟠 Stop Working Border" : "🟠 Test Working Border") { [weak self] in
+                self?.toggleTestWorking()
+            })
 
         menu.addItem(.separator())
 
-        let loginItem = NSMenuItem(
-            title: "Launch at Login", action: #selector(menuToggleLaunchAtLogin), keyEquivalent: "")
-        loginItem.target = self
-        loginItem.state = isLaunchAtLoginEnabled() ? .on : .off
-        menu.addItem(loginItem)
+        addToggle(to: menu, "Launch at Login", isOn: isLaunchAtLoginEnabled()) { [weak self] in
+            self?.toggleLaunchAtLogin()
+        }
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit AgentStatus", action: #selector(menuQuit), keyEquivalent: "q")
-        quitItem.target = self
+        let quitItem = NSMenuItem(
+            title: "Quit AgentStatus", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem.target = NSApp
         menu.addItem(quitItem)
     }
 
-    @objc private func menuClickWorking(_ sender: NSMenuItem) {
-        guard let session = sender.representedObject as? WorkingSession else { return }
-        AppFocuser.focus(session.focus)
+    // MARK: - Menu builders
+
+    @discardableResult
+    private func addSubmenu(to menu: NSMenu, _ title: String) -> NSMenu {
+        let submenu = NSMenu()
+        let root = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        root.submenu = submenu
+        menu.addItem(root)
+        return submenu
     }
 
-    @objc private func menuClickEvent(_ sender: NSMenuItem) {
-        guard let event = sender.representedObject as? StatusEvent else { return }
-        let target = store.clickEvent(event)
-        AppFocuser.focus(target)
-    }
-
-    @objc private func menuClearAll() {
-        store.clear()
-    }
-
-    @objc private func menuTogglePill() {
-        if pillController.isVisible {
-            pillController.hide()
-        } else {
-            pillController.show()
+    /// Adds a submenu with one checkmarked item per case of `T`; returns it for extra items.
+    @discardableResult
+    private func addChoiceSubmenu<T: MenuChoice>(
+        to menu: NSMenu,
+        _ title: String,
+        current: T,
+        set: @escaping (T) -> Void
+    ) -> NSMenu {
+        let submenu = addSubmenu(to: menu, title)
+        for option in T.allCases {
+            let item = ClosureMenuItem(option.label) { set(option) }
+            item.state = option == current ? .on : .off
+            submenu.addItem(item)
         }
+        return submenu
     }
 
-    @objc private func menuResetPosition() {
-        pillController.resetPosition()
-        pillController.show()
+    @discardableResult
+    private func addToggle(
+        to menu: NSMenu, _ title: String, isOn: Bool, action: @escaping () -> Void
+    ) -> NSMenuItem {
+        let item = ClosureMenuItem(title, handler: action)
+        item.state = isOn ? .on : .off
+        menu.addItem(item)
+        return item
     }
 
-    @objc private func menuSelectWidgetFormat(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let format = WidgetFormat(rawValue: raw)
-        else { return }
-        setWidgetFormat(format)
-    }
-
-    @objc private func menuSelectPillSize(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let size = PillSize(rawValue: raw)
-        else { return }
-        setPillSize(size)
-    }
+    // MARK: - Actions
 
     private func setWidgetFormat(_ format: WidgetFormat) {
         store.widgetFormat = format
         DispatchQueue.main.async { [weak self] in
             self?.pillController.resizeToFitContent()
-        }
-    }
-
-    @objc private func menuSelectWorkingBorder(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let style = WorkingBorderStyle(rawValue: raw)
-        else { return }
-        store.workingBorderStyle = style
-        updateMenuBarIcon()
-    }
-
-    @objc private func menuSelectWorkingTimeout(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? Int,
-            let timeout = WorkingTimeout(rawValue: raw)
-        else { return }
-        store.workingTimeout = timeout
-    }
-
-    @objc private func menuSelectBaseBorderStyle(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let style = BaseBorderStyle(rawValue: raw)
-        else { return }
-        store.baseBorderStyle = style
-    }
-
-    @objc private func menuSelectBaseBorderIntensity(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let intensity = BaseBorderIntensity(rawValue: raw)
-        else { return }
-        store.baseBorderIntensity = intensity
-    }
-
-    @objc private func menuSelectBaseBorderColor(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let color = BaseBorderColor(rawValue: raw)
-        else { return }
-        store.baseBorderColor = color
-    }
-
-    @objc private func menuSelectLightGlow(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let style = LightGlowStyle(rawValue: raw)
-        else { return }
-        store.lightGlowStyle = style
-    }
-
-    @objc private func menuSelectTheme(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let theme = WidgetTheme(rawValue: raw)
-        else { return }
-        store.widgetTheme = theme
-    }
-
-    @objc private func menuToggleLEDSymbols() {
-        store.showLEDSymbols.toggle()
-    }
-
-    @objc private func menuTogglePassiveWatcher() {
-        store.passiveWatcherEnabled.toggle()
-        if store.passiveWatcherEnabled {
-            sessionWatcher?.start()
-        } else {
-            sessionWatcher?.stop()
         }
     }
 
@@ -906,55 +610,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func menuSelectAudioVolume(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? Int,
-            let vol = AudioVolume(rawValue: raw)
-        else { return }
-        setAudioVolume(vol)
-    }
-
-    @objc private func menuSelectAudioStyle(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let style = AudioStyle(rawValue: raw)
-        else { return }
-        setAudioStyle(style)
-    }
-
-    @objc private func menuPreviewSound(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let status = LightStatus(rawValue: raw)
-        else { return }
-        soundPlayer.play(for: status, volume: store.audioVolume, style: store.audioStyle)
-    }
-
-    @objc private func menuToggleMuteAudio() {
-        toggleMuteAudio()
-    }
-
-    @objc private func menuToggleQuietMode() {
-        toggleQuietMode()
-    }
-
-    @objc private func menuSelectQuietDuration(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? Int,
-            let duration = QuietModeDuration(rawValue: raw)
-        else { return }
-        enableQuietMode(for: duration)
-    }
-
-    private func toggleMuteAudio() {
-        store.toggleAudioMuted()
-        updateMenuBarIcon()
-    }
-
-    private func toggleQuietMode() {
-        store.toggleQuietMode()
-        updateMenuBarIcon()
-    }
-
-    private func enableQuietMode(for duration: QuietModeDuration) {
-        store.setQuietMode(enabled: true, durationSeconds: TimeInterval(duration.rawValue))
-        updateMenuBarIcon()
+    private func togglePassiveWatcher() {
+        store.passiveWatcherEnabled.toggle()
+        if store.passiveWatcherEnabled {
+            sessionWatcher?.start()
+        } else {
+            sessionWatcher?.stop()
+        }
     }
 
     private func setAudioVolume(_ vol: AudioVolume) {
@@ -974,48 +636,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func menuToggleNotificationsEnabled() {
-        toggleNotificationsEnabled()
-    }
-
-    @objc private func menuToggleNotificationType(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let status = LightStatus(rawValue: raw)
-        else { return }
-        store.toggleNotificationType(status)
-    }
-
-    @objc private func menuOpenNotificationSettings() {
-        notificationManager.openSystemNotificationSettings()
-    }
-
     private func toggleNotificationsEnabled() {
         store.notificationsEnabled.toggle()
         if store.notificationsEnabled {
             notificationManager.requestAuthorizationIfNeeded()
         }
-    }
-
-    @objc private func menuTestSingle(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-            let status = LightStatus(rawValue: raw)
-        else { return }
-        store.addEvent(
-            StatusEvent(
-                status: status,
-                agent: "test",
-                project: "demo",
-                detail: "Manual test trigger",
-                focus: FocusTarget.fromEnvironment()
-            ))
-    }
-
-    @objc private func menuTestAll() {
-        triggerTestAll()
-    }
-
-    @objc private func menuToggleTestWorking() {
-        toggleTestWorking()
     }
 
     private func toggleTestWorking() {
@@ -1024,18 +649,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             store.startWorking(id: "test-working", agent: "agy", project: "demo", focus: FocusTarget.fromEnvironment())
         }
-    }
-
-    @objc private func menuToggleLaunchAtLogin() {
-        if isLaunchAtLoginEnabled() {
-            try? FileManager.default.removeItem(at: Self.launchAgentURL)
-        } else {
-            writeLaunchAgentPlist()
-        }
-    }
-
-    @objc private func menuQuit() {
-        NSApp.terminate(nil)
     }
 
     private func triggerTestAll() {
@@ -1059,8 +672,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // MARK: - Launch at Login
+
     private func isLaunchAtLoginEnabled() -> Bool {
         FileManager.default.fileExists(atPath: Self.launchAgentURL.path)
+    }
+
+    private func toggleLaunchAtLogin() {
+        if isLaunchAtLoginEnabled() {
+            try? FileManager.default.removeItem(at: Self.launchAgentURL)
+        } else {
+            writeLaunchAgentPlist()
+        }
     }
 
     private func writeLaunchAgentPlist() {

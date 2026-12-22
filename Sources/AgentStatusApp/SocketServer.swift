@@ -42,35 +42,12 @@ final class SocketServer: @unchecked Sendable {
         }
 
         // Prevent SIGPIPE on writes to disconnected clients (inherited by accepted sockets on Darwin)
-        var noSigPipe: Int32 = 1
-        _ = withUnsafePointer(to: &noSigPipe) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, ptr, socklen_t(MemoryLayout<Int32>.size))
-        }
+        UnixSocket.setNoSigPipe(fd)
 
-        var addr = sockaddr_un()
-        addr.sun_family = sa_family_t(AF_UNIX)
-        let pathBytes = Array(socketPath.utf8)
-        let maxLen = MemoryLayout.size(ofValue: addr.sun_path)
-        guard pathBytes.count < maxLen else {
+        guard let bindRes = UnixSocket.withAddress(path: socketPath, { Darwin.bind(fd, $0, $1) }) else {
             Darwin.close(fd)
             throw NSError(
                 domain: "SocketServer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Socket path too long"])
-        }
-
-        withUnsafeMutablePointer(to: &addr.sun_path) { ptr in
-            ptr.withMemoryRebound(to: UInt8.self, capacity: maxLen) { dest in
-                for i in 0..<pathBytes.count {
-                    dest[i] = pathBytes[i]
-                }
-                dest[pathBytes.count] = 0
-            }
-        }
-
-        let addrLen = socklen_t(MemoryLayout<sockaddr_un>.size)
-        let bindRes = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                Darwin.bind(fd, sockPtr, addrLen)
-            }
         }
         guard bindRes == 0 else {
             let err = errno
@@ -157,12 +134,7 @@ final class SocketServer: @unchecked Sendable {
             var clientAddr = sockaddr()
             var clientLen = socklen_t(MemoryLayout<sockaddr>.size)
             let clientFD = Darwin.accept(fd, &clientAddr, &clientLen)
-            if clientFD < 0 {
-                if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
-                    break
-                }
-                break
-            }
+            guard clientFD >= 0 else { break }
 
             // Accepted sockets on Darwin inherit O_NONBLOCK from the listener; restore blocking I/O
             // so SO_RCVTIMEO / SO_SNDTIMEO govern reads and writes.
@@ -183,55 +155,17 @@ final class SocketServer: @unchecked Sendable {
         handler: @Sendable (IPCRequest) async -> IPCResponse
     ) async {
         defer { Darwin.close(fd) }
+        UnixSocket.configure(fd, timeoutSeconds: 1)
 
-        var noSigPipe: Int32 = 1
-        _ = withUnsafePointer(to: &noSigPipe) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, ptr, socklen_t(MemoryLayout<Int32>.size))
-        }
-
-        var tv = timeval(tv_sec: 1, tv_usec: 0)
-        _ = withUnsafePointer(to: &tv) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
-        }
-        _ = withUnsafePointer(to: &tv) { ptr in
-            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
-        }
-
-        var data = Data()
-        var buf = [UInt8](repeating: 0, count: 4096)
-        while data.count < 65_536 {
-            let n = Darwin.read(fd, &buf, buf.count)
-            if n <= 0 { break }
-            data.append(contentsOf: buf[0..<n])
-            if data.contains(0x0A) { break }
-        }
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-
+        let line = (try? UnixSocket.readLine(fd, maxBytes: 65_536)) ?? Data()
         let response: IPCResponse
-        if let line = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            let lineData = line.data(using: .utf8),
-            let request = try? decoder.decode(IPCRequest.self, from: lineData)
-        {
+        if let request = try? UnixSocket.decode(IPCRequest.self, from: line) {
             response = await handler(request)
         } else {
             response = IPCResponse(ok: false, message: "Malformed JSON request")
         }
-
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        if var outData = try? encoder.encode(response) {
-            outData.append(0x0A)
-            outData.withUnsafeBytes { raw in
-                guard let base = raw.baseAddress else { return }
-                var written = 0
-                while written < raw.count {
-                    let n = Darwin.write(fd, base.advanced(by: written), raw.count - written)
-                    if n <= 0 { break }
-                    written += n
-                }
-            }
+        if let outData = try? UnixSocket.encodeLine(response) {
+            try? UnixSocket.writeAll(fd, outData)
         }
     }
 }

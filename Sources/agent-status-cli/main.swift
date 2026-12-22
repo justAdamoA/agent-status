@@ -43,6 +43,16 @@ func parseFlags(_ args: ArraySlice<String>) -> (positional: [String], flags: [St
     return (positional, flags)
 }
 
+/// Sends `request` to the app, printing the error to stderr and returning nil when the app is unreachable.
+func send(_ request: IPCRequest) -> IPCResponse? {
+    do {
+        return try IPCClient().send(request)
+    } catch {
+        fputs("\(error.localizedDescription)\n", stderr)
+        return nil
+    }
+}
+
 func run() -> Int32 {
     let args = Array(CommandLine.arguments.dropFirst())
     guard let cmd = args.first else {
@@ -52,7 +62,6 @@ func run() -> Int32 {
 
     let rest = args.dropFirst()
     let (positional, flags) = parseFlags(rest)
-    let client = IPCClient()
 
     switch cmd {
     case "-h", "--help", "help":
@@ -70,48 +79,38 @@ func run() -> Int32 {
         return runUninstall(positional: positional, flags: flags)
 
     case "ping":
-        do {
-            let res = try client.send(IPCRequest(action: .ping))
-            print(res.ok ? "ok" : "error: \(res.message ?? "unknown")")
-            return res.ok ? 0 : 1
-        } catch {
-            fputs("\(error.localizedDescription)\n", stderr)
-            return 1
-        }
+        guard let res = send(IPCRequest(action: .ping)) else { return 1 }
+        print(res.ok ? "ok" : "error: \(res.message ?? "unknown")")
+        return res.ok ? 0 : 1
 
     case "status":
-        do {
-            let res = try client.send(IPCRequest(action: .status))
-            if flags["json"] != nil {
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-                encoder.dateEncodingStrategy = .iso8601
-                if let data = try? encoder.encode(res), let str = String(data: data, encoding: .utf8) {
-                    print(str)
-                }
+        guard let res = send(IPCRequest(action: .status)) else { return 1 }
+        if flags["json"] != nil {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            if let data = try? encoder.encode(res), let str = String(data: data, encoding: .utf8) {
+                print(str)
+            }
+        } else {
+            let active = res.active ?? [:]
+            let working = res.working ?? []
+            if active.isEmpty && working.isEmpty {
+                print("All lights clear")
             } else {
-                let active = res.active ?? [:]
-                let working = res.working ?? []
-                if active.isEmpty && working.isEmpty {
-                    print("All lights clear")
-                } else {
-                    if !working.isEmpty {
-                        let summary = working.map { "\($0.agent)·\($0.project)" }.joined(separator: ", ")
-                        print("🟠 Working: \(summary)")
-                    }
-                    for status in LightStatus.allCases {
-                        if let list = active[status.rawValue], !list.isEmpty {
-                            let summary = list.map { "\($0.agent)·\($0.project)" }.joined(separator: ", ")
-                            print("\(status.emoji) \(status.label): \(summary)")
-                        }
+                if !working.isEmpty {
+                    let summary = working.map { "\($0.agent)·\($0.project)" }.joined(separator: ", ")
+                    print("🟠 Working: \(summary)")
+                }
+                for status in LightStatus.allCases {
+                    if let list = active[status.rawValue], !list.isEmpty {
+                        let summary = list.map { "\($0.agent)·\($0.project)" }.joined(separator: ", ")
+                        print("\(status.emoji) \(status.label): \(summary)")
                     }
                 }
             }
-            return 0
-        } catch {
-            fputs("\(error.localizedDescription)\n", stderr)
-            return 1
         }
+        return 0
 
     case "set":
         guard let rawStatus = positional.first,
@@ -130,15 +129,9 @@ func run() -> Int32 {
             subtitle: flags["session"] ?? flags["subtitle"],
             detail: flags["detail"],
             conversationId: flags["conversation-id"],
-            focus: FocusTarget.fromEnvironment(cwd: cwd)
+            focus: FocusTarget.fromEnvironment()
         )
-        do {
-            let res = try client.send(req)
-            return res.ok ? 0 : 1
-        } catch {
-            fputs("\(error.localizedDescription)\n", stderr)
-            return 1
-        }
+        return send(req)?.ok == true ? 0 : 1
 
     case "working":
         guard let sub = positional.first?.lowercased(), sub == "start" || sub == "stop" else {
@@ -155,15 +148,9 @@ func run() -> Int32 {
             agent: agent,
             project: project,
             conversationId: sessionId,
-            focus: sub == "start" ? FocusTarget.fromEnvironment(cwd: cwd) : nil
+            focus: sub == "start" ? FocusTarget.fromEnvironment() : nil
         )
-        do {
-            let res = try client.send(req)
-            return res.ok ? 0 : 1
-        } catch {
-            fputs("\(error.localizedDescription)\n", stderr)
-            return 1
-        }
+        return send(req)?.ok == true ? 0 : 1
 
     case "clear":
         var status: LightStatus? = nil
@@ -179,13 +166,7 @@ func run() -> Int32 {
             status: status,
             conversationId: flags["conversation-id"]
         )
-        do {
-            let res = try client.send(req)
-            return res.ok ? 0 : 1
-        } catch {
-            fputs("\(error.localizedDescription)\n", stderr)
-            return 1
-        }
+        return send(req)?.ok == true ? 0 : 1
 
     case "hook":
         let provider = positional.first?.lowercased() ?? "agy"

@@ -29,40 +29,20 @@ public enum LightStatus: String, Codable, CaseIterable, Sendable, Identifiable {
 
 public struct FocusTarget: Codable, Sendable, Equatable {
     public var bundleId: String?
-    public var termProgram: String?
     public var itermSessionId: String?
-    public var termSessionId: String?
     public var tmuxPane: String?
-    public var cwd: String?
 
-    public init(
-        bundleId: String? = nil,
-        termProgram: String? = nil,
-        itermSessionId: String? = nil,
-        termSessionId: String? = nil,
-        tmuxPane: String? = nil,
-        cwd: String? = nil
-    ) {
+    public init(bundleId: String? = nil, itermSessionId: String? = nil, tmuxPane: String? = nil) {
         self.bundleId = bundleId
-        self.termProgram = termProgram
         self.itermSessionId = itermSessionId
-        self.termSessionId = termSessionId
         self.tmuxPane = tmuxPane
-        self.cwd = cwd
     }
 
-    public static func fromEnvironment(
-        _ env: [String: String] = ProcessInfo.processInfo.environment, cwd: String? = nil
-    ) -> FocusTarget {
-        let termProgram = nonEmpty(env["TERM_PROGRAM"])
-        let bundleId = nonEmpty(env["__CFBundleIdentifier"]) ?? Self.bundleId(forTermProgram: termProgram)
-        return FocusTarget(
-            bundleId: bundleId,
-            termProgram: termProgram,
-            itermSessionId: nonEmpty(env["ITERM_SESSION_ID"]),
-            termSessionId: nonEmpty(env["TERM_SESSION_ID"]),
-            tmuxPane: nonEmpty(env["TMUX_PANE"]),
-            cwd: cwd ?? nonEmpty(env["PWD"])
+    public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> FocusTarget {
+        FocusTarget(
+            bundleId: env["__CFBundleIdentifier"].nonBlank ?? bundleId(forTermProgram: env["TERM_PROGRAM"].nonBlank),
+            itermSessionId: env["ITERM_SESSION_ID"].nonBlank,
+            tmuxPane: env["TMUX_PANE"].nonBlank
         )
     }
 
@@ -81,13 +61,6 @@ public struct FocusTarget: Codable, Sendable, Equatable {
         case "zed": return "dev.zed.Zed"
         default: return nil
         }
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else {
-            return nil
-        }
-        return v
     }
 }
 
