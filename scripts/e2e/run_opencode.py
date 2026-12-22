@@ -34,6 +34,7 @@ from common import (  # noqa: E402
 from mock_openai import (  # noqa: E402
     MockOpenAIServer,
     error_response,
+    slow_text_response,
     text_response,
     tool_call_response,
 )
@@ -48,6 +49,10 @@ def free_port() -> int:
 
 def has_status(events: list[dict[str, Any]], status: str) -> bool:
     return any(e["request"].get("action") == "set" and e["request"].get("status") == status for e in events)
+
+
+def has_action(events: list[dict[str, Any]], action: str) -> bool:
+    return any(e["request"].get("action") == action for e in events)
 
 
 def wait_server_ready(url: str, timeout: float = 15.0) -> bool:
@@ -117,6 +122,7 @@ def main() -> int:
                                 "models": {"gpt-4o-mini": {"name": "GPT-4o Mini"}},
                             }
                         },
+                        "permission": {"shell": "ask"},
                         "model": "openai/gpt-4o-mini",
                     }
                 ),
@@ -191,16 +197,17 @@ def main() -> int:
                 msg = "set(failed) with error detail" if ok else f"expected set(failed); got {items}"
                 results.append(ScenarioResult("failed_api_error", ok, time.monotonic() - t0, msg, recorder.events, proc.returncode, proc.stdout, proc.stderr))
 
-                # 4. TUI focus binding (tui.ts RPC agent-status.bind -> ITERM_SESSION_ID reaches Done event)
-                recorder.clear()
-                mock_server.set_responses([text_response("TUI bound reply.")])
-                t0 = time.monotonic()
                 tui_env = dict(
                     env,
                     TERM_PROGRAM="iTerm.app",
                     __CFBundleIdentifier="com.googlecode.iterm2",
                     ITERM_SESSION_ID="w0t0p0:E2E-OPENCODE-FOCUS",
                 )
+
+                # 4. TUI focus binding (tui.ts RPC agent-status.bind -> ITERM_SESSION_ID reaches Done event)
+                recorder.clear()
+                mock_server.set_responses([text_response("TUI bound reply.")])
+                t0 = time.monotonic()
                 with PtySession(["opencode", "--server", server_url, "-p", "Say bound", str(workspace_dir)], cwd=workspace_dir, env=tui_env) as pty:
                     recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=15.0)
                     items = reqs(recorder.events)
@@ -213,6 +220,96 @@ def main() -> int:
                             ok = False
                             msg = f"missing bound itermSessionId; focus={focus}"
                     results.append(ScenarioResult("tui_focus_bind", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+                # 5. Approval (shell permission.asked -> set(approval) -> approve -> set(done))
+                recorder.clear()
+                mock_server.set_responses(
+                    [
+                        tool_call_response("shell", {"command": "echo opencode-approved"}),
+                        text_response("Shell approved."),
+                    ]
+                )
+                t0 = time.monotonic()
+                with PtySession(["opencode", "--server", server_url, "-p", "Run shell command", str(workspace_dir)], cwd=workspace_dir, env=tui_env) as pty:
+                    got_approval = recorder.wait_for(lambda ev: has_status(ev, "approval"), timeout=15.0)
+                    if got_approval:
+                        time.sleep(0.3)
+                        pty.send("\r")  # Confirm allow once
+                        recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=15.0)
+                    items = reqs(recorder.events)
+                    approval_idx = next((i for i, r in enumerate(items) if r.get("action") == "set" and r.get("status") == "approval"), None)
+                    finished = bool(items) and items[-1].get("status") == "done"
+                    ok = approval_idx is not None and finished
+                    msg = (
+                        "permission.asked set(approval) -> approve -> set(done)"
+                        if ok
+                        else f"got {[(r.get('action'), r.get('status')) for r in items]}"
+                    )
+                    results.append(ScenarioResult("approval_shell", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+                # 6. Question tool (form.created -> set(question) with question detail, no approval flash)
+                recorder.clear()
+                mock_server.set_responses(
+                    [
+                        tool_call_response(
+                            "question",
+                            {
+                                "questions": [
+                                    {
+                                        "question": "Which color do you prefer?",
+                                        "header": "Color",
+                                        "options": [
+                                            {"label": "Red", "description": "Warm"},
+                                            {"label": "Blue", "description": "Cool"},
+                                        ],
+                                    }
+                                ]
+                            },
+                        ),
+                        text_response("Color noted."),
+                    ]
+                )
+                t0 = time.monotonic()
+                with PtySession(["opencode", "--server", server_url, "-p", "Ask color", str(workspace_dir)], cwd=workspace_dir, env=tui_env) as pty:
+                    got_q = recorder.wait_for(lambda ev: has_status(ev, "question"), timeout=15.0)
+                    if got_q:
+                        time.sleep(0.3)
+                        pty.send("\r")  # Answer first option
+                        recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=15.0)
+                    items = reqs(recorder.events)
+                    flashed_approval = any(r.get("status") == "approval" for r in items)
+                    q_ev = next(
+                        (r for r in items if r.get("action") == "set" and r.get("status") == "question" and "Which color" in (r.get("detail") or "")),
+                        None,
+                    )
+                    ok = q_ev is not None and not flashed_approval
+                    msg = (
+                        "form.created -> set(question) with question detail"
+                        if ok
+                        else f"flashed_approval={flashed_approval}, events={[(r.get('action'), r.get('status'), r.get('detail')) for r in items]}"
+                    )
+                    results.append(ScenarioResult("question_tool", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+                # 7. Interrupt (Esc during slow stream -> session.execution.interrupted -> clear)
+                recorder.clear()
+                mock_server.set_responses([slow_text_response("Should be interrupted", hold_seconds=12.0)])
+                t0 = time.monotonic()
+                with PtySession(["opencode", "--server", server_url, "-p", "Start slow reply", str(workspace_dir)], cwd=workspace_dir, env=tui_env) as pty:
+                    got_work = recorder.wait_for(lambda ev: has_action(ev, "working_start"), timeout=10.0)
+                    if got_work:
+                        time.sleep(0.4)
+                        pty.send("\x1b")  # Esc (double-Esc cancels in OpenCode TUI)
+                        time.sleep(0.15)
+                        pty.send("\x1b")
+                        recorder.wait_for(lambda ev: has_action(ev, "clear"), timeout=10.0)
+                    items = reqs(recorder.events)
+                    ok = any(r.get("action") == "working_start" for r in items) and any(r.get("action") == "clear" for r in items)
+                    msg = (
+                        "working_start -> Esc -> clear"
+                        if ok
+                        else f"expected working_start -> clear; got {[(r.get('action'), r.get('status')) for r in items]}"
+                    )
+                    results.append(ScenarioResult("interrupt_esc", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
             finally:
                 server_proc.terminate()

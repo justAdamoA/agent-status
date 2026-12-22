@@ -28,8 +28,10 @@ from common import (  # noqa: E402
 )
 from mock_openai import (  # noqa: E402
     MockOpenAIServer,
+    error_response,
     slow_text_response,
     text_response,
+    tool_call_response,
 )
 from socket_recorder import SocketRecorder  # noqa: E402
 
@@ -56,8 +58,54 @@ def has_codex_event(events: list[dict[str, Any]], name: str) -> bool:
     return any(codex_event_name(e["request"]) == name for e in events)
 
 
+def has_status(events: list[dict[str, Any]], status: str) -> bool:
+    return any(e["request"].get("action") == "set" and e["request"].get("status") == status for e in events)
+
+
 def has_action(events: list[dict[str, Any]], action: str) -> bool:
     return any(e["request"].get("action") == action for e in events)
+
+
+def run_non_interactive(
+    *,
+    workspace_dir: Path,
+    env: dict[str, str],
+    recorder: SocketRecorder,
+    mock_server: MockOpenAIServer,
+) -> ScenarioResult:
+    recorder.clear()
+    mock_server.set_responses([text_response("Headless Codex reply.")])
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        ["codex", "exec", "-m", "gpt-5-mini", "--skip-git-repo-check", "Say headless"],
+        cwd=str(workspace_dir),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    events = recorder.events
+    if events:
+        return ScenarioResult(
+            name="non_interactive_ignored",
+            passed=False,
+            duration_s=time.monotonic() - t0,
+            message=f"expected 0 events for codex exec, got {reqs(events)}",
+            events=events,
+            exit_code=proc.returncode,
+            stdout=proc.stdout,
+            stderr=proc.stderr,
+        )
+    return ScenarioResult(
+        name="non_interactive_ignored",
+        passed=True,
+        duration_s=time.monotonic() - t0,
+        message="codex exec ignored (0 IPC events)",
+        events=events,
+        exit_code=proc.returncode,
+        stdout=proc.stdout,
+        stderr=proc.stderr,
+    )
 
 
 def main() -> int:
@@ -103,20 +151,34 @@ def main() -> int:
             )
 
             results: list[ScenarioResult] = []
+            results.append(
+                run_non_interactive(
+                    workspace_dir=workspace_dir, env=env, recorder=recorder, mock_server=mock_server
+                )
+            )
+
+            recorder.clear()
             mock_server.set_responses([text_response("All Codex checks passed.")])
 
             with PtySession(
-                ["codex", "--no-daemon", "--no-alt-screen", "-m", "gpt-5-mini", "Run a quick check"],
+                [
+                    "codex",
+                    "--no-daemon",
+                    "--no-alt-screen",
+                    "--dangerously-bypass-hook-trust",
+                    "-a",
+                    "on-request",
+                    "-s",
+                    "workspace-write",
+                    "-m",
+                    "gpt-5-mini",
+                    "Run a quick check",
+                ],
                 cwd=workspace_dir,
                 env=env,
             ) as pty:
-                # 1. Trust hooks + Done
+                # 1. Done
                 t0 = time.monotonic()
-                if pty.wait_for_output("Trust all and continue", timeout=10.0):
-                    time.sleep(0.2)
-                    pty.send("\x1b[B")  # Select "2. Trust all and continue"
-                    time.sleep(0.15)
-                    pty.send("\r")
                 recorder.wait_for(lambda ev: has_codex_event(ev, "Stop"), timeout=15.0)
                 items = reqs(recorder.events)
                 stop_ev = next((r for r in items if codex_event_name(r) == "Stop"), None)
@@ -167,7 +229,67 @@ def main() -> int:
                 )
                 results.append(ScenarioResult("question_text", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
-                # 3. Interrupt (Esc during slow stream -> Interrupt -> clear)
+                # 3. Approval (escalated exec_command -> PermissionRequest set(approval) -> approve -> PostToolUse -> Stop)
+                time.sleep(0.3)
+                recorder.clear()
+                mock_server.set_responses(
+                    [
+                        tool_call_response(
+                            "exec_command",
+                            {
+                                "cmd": "echo codex-escalated-ok",
+                                "sandbox_permissions": "require_escalated",
+                                "justification": "Test escalated approval",
+                            },
+                        ),
+                        text_response("Escalated command done."),
+                    ]
+                )
+                t0 = time.monotonic()
+                mark = len(pty.output)
+                send_prompt("Run escalated command")
+                got_approval = recorder.wait_for(lambda ev: has_status(ev, "approval"), timeout=15.0)
+                if got_approval:
+                    pty.wait_for_output("Yes", timeout=5.0, since=mark)
+                    time.sleep(0.25)
+                    pty.send("\r")
+                    recorder.wait_for(lambda ev: has_codex_event(ev, "Stop"), timeout=15.0)
+                items = reqs(recorder.events)
+                approval_idx = next((i for i, r in enumerate(items) if r.get("action") == "set" and r.get("status") == "approval"), None)
+                resumed = approval_idx is not None and any(
+                    r.get("action") == "working_start" and codex_event_name(r) == "PostToolUse"
+                    for r in items[approval_idx + 1 :]
+                )
+                stopped = any(codex_event_name(r) == "Stop" for r in items)
+                ok = approval_idx is not None and resumed and stopped
+                msg = (
+                    "PermissionRequest set(approval) -> PostToolUse working_start -> Stop"
+                    if ok
+                    else f"got {[(r.get('action'), r.get('status'), codex_event_name(r)) for r in items]}"
+                )
+                results.append(ScenarioResult("approval_exec_command", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+                # 4. Failed API error (401 -> working_start -> PostModelRequest with error, no Stop done)
+                time.sleep(0.3)
+                recorder.clear()
+                mock_server.set_responses([error_response(401, "Invalid mock API key")])
+                t0 = time.monotonic()
+                send_prompt("Trigger an API error")
+                recorder.wait_for(lambda ev: has_codex_event(ev, "PostModelRequest"), timeout=12.0)
+                time.sleep(0.3)
+                items = reqs(recorder.events)
+                has_work = any(r.get("action") == "working_start" for r in items)
+                has_post_model = any(codex_event_name(r) == "PostModelRequest" for r in items)
+                no_stop_done = not any(codex_event_name(r) == "Stop" for r in items)
+                ok = has_work and has_post_model and no_stop_done
+                msg = (
+                    "working_start -> PostModelRequest (error, no false Stop)"
+                    if ok
+                    else f"got {[(r.get('action'), codex_event_name(r)) for r in items]}"
+                )
+                results.append(ScenarioResult("failed_api_error", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+                # 5. Interrupt (Esc during slow stream -> Interrupt -> clear)
                 time.sleep(0.3)
                 recorder.clear()
                 mock_server.set_responses([slow_text_response("Should be interrupted", hold_seconds=12.0)])
@@ -189,7 +311,7 @@ def main() -> int:
                 )
                 results.append(ScenarioResult("interrupt_esc", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
-                # 4. SessionEnd (/exit -> clear)
+                # 6. SessionEnd (/exit -> clear)
                 time.sleep(0.4)
                 recorder.clear()
                 t0 = time.monotonic()

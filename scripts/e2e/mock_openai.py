@@ -231,10 +231,10 @@ class MockOpenAIServer:
                 }
                 if not self._emit_sse(json.dumps({"type": "response.created", "response": base_resp}), event="response.created"):
                     return
-                if not self._wait_hold(spec.hold_seconds):
-                    return
 
                 if spec.tool_call is not None:
+                    if not self._wait_hold(spec.hold_seconds):
+                        return
                     name, args = spec.tool_call
                     args_str = json.dumps(args)
                     fc_item = {
@@ -284,6 +284,8 @@ class MockOpenAIServer:
                         json.dumps({"type": "response.output_text.delta", "item_id": item_id, "output_index": 0, "content_index": 0, "delta": text}),
                         event="response.output_text.delta",
                     )
+                    if not self._wait_hold(spec.hold_seconds):
+                        return
                     self._emit_sse(
                         json.dumps({"type": "response.output_text.done", "item_id": item_id, "output_index": 0, "content_index": 0, "text": text}),
                         event="response.output_text.done",
