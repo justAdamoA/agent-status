@@ -180,6 +180,32 @@
       max-width: 660px;
       margin: 0 auto 14px;
     }
+    .install-tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      margin-bottom: 10px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+    }
+    .install-tab {
+      cursor: pointer;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 550;
+      color: var(--text-muted);
+      background: transparent;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 14px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .install-tab:hover { color: var(--text); }
+    .install-tab.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text);
+    }
     .install-box {
       display: flex;
       align-items: center;
@@ -421,12 +447,17 @@
         </p>
 
         <div class="install-wrap">
+          <div class="install-tabs" role="tablist" aria-label="Install method">
+            <button class="install-tab active" type="button" role="tab" aria-selected="true" data-method="curl" data-umami-event="select-install-method" data-umami-event-method="curl">curl</button>
+            <button class="install-tab" type="button" role="tab" aria-selected="false" data-method="brew" data-umami-event="select-install-method" data-umami-event-method="brew">Homebrew</button>
+            <button class="install-tab" type="button" role="tab" aria-selected="false" data-method="source" data-umami-event="select-install-method" data-umami-event-method="source">From source</button>
+          </div>
           <div class="install-box">
-            <code class="install-code" id="install-cmd"><span class="prompt">$</span>curl -fsSL https://agentstatus.app/install.sh | bash</code>
-            <button class="copy-btn" id="copy-btn" type="button" data-umami-event="copy-install-cmd">Copy</button>
+            <code class="install-code" id="install-cmd"><span class="prompt">$</span><span id="install-cmd-text">curl -fsSL https://agentstatus.app/install.sh | bash</span></code>
+            <button class="copy-btn" id="copy-btn" type="button" data-umami-event="copy-install-cmd" data-umami-event-method="curl">Copy</button>
           </div>
         </div>
-        <p class="install-note">
+        <p class="install-note" id="install-note">
           Builds natively with Apple Command Line Tools (no Gatekeeper warnings) and auto-wires detected agents.
           <a href="https://github.com/justadamoa/agent-status/blob/main/install.sh" data-umami-event="click-inspect-script">Inspect script</a> ·
           <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md" data-umami-event="click-install-options">Install options &rarr;</a>
@@ -540,7 +571,7 @@
           </div>
           <div class="feature-card">
             <h3>4 shapes, 3 sizes, 3 themes</h3>
-            <p>Floats across all macOS Spaces and fullscreen apps without stealing focus. Choose Vertical Pill, Horizontal Pill, 2&times;2 Grid, or 4-Point Star.</p>
+            <p>Floats across all macOS Spaces and fullscreen apps without stealing focus — or hide the widget anytime for menu-bar-only mode. Choose Vertical Pill, Horizontal Pill, 2&times;2 Grid, or 4-Point Star.</p>
           </div>
           <div class="feature-card">
             <h3>100% local &amp; fail-open</h3>
@@ -585,11 +616,48 @@
   </footer>
 
   <script>
+    const INSTALL_METHODS = {
+      curl: {
+        cmd: "curl -fsSL https://agentstatus.app/install.sh | bash",
+        note: 'Builds natively with Apple Command Line Tools (no Gatekeeper warnings) and auto-wires detected agents. <a href="https://github.com/justadamoa/agent-status/blob/main/install.sh" data-umami-event="click-inspect-script">Inspect script</a> · <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md" data-umami-event="click-install-options">Install options &rarr;</a>'
+      },
+      brew: {
+        cmd: "brew install justadamoa/tap/agent-status",
+        note: 'Installs CLI &amp; app via Homebrew. Then run <code>setup-hooks.sh</code> (printed in caveats) and open <code>AgentStatus.app</code>. <a href="https://github.com/justadamoa/homebrew-tap/blob/main/Formula/agent-status.rb" data-umami-event="click-inspect-formula">Inspect formula</a> · <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md#homebrew" data-umami-event="click-install-options">Brew guide &rarr;</a>'
+      },
+      source: {
+        cmd: "git clone https://github.com/justadamoa/agent-status.git && cd agent-status && make install",
+        note: 'Compiles locally with Apple Command Line Tools, installs the app + CLI, and auto-wires detected agents. <a href="https://github.com/justadamoa/agent-status" data-umami-event="click-inspect-repo">View repo</a> · <a href="https://github.com/justadamoa/agent-status/blob/main/docs/INSTALL.md" data-umami-event="click-install-options">Install options &rarr;</a>'
+      }
+    };
+
     const copyBtn = document.getElementById("copy-btn");
-    const cmdText = "curl -fsSL https://agentstatus.app/install.sh | bash";
+    const cmdTextEl = document.getElementById("install-cmd-text");
+    const noteEl = document.getElementById("install-note");
+    const tabs = document.querySelectorAll(".install-tab");
+    let currentMethod = "curl";
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const method = tab.dataset.method;
+        if (!INSTALL_METHODS[method]) return;
+        currentMethod = method;
+        tabs.forEach((t) => {
+          const isActive = t === tab;
+          t.classList.toggle("active", isActive);
+          t.setAttribute("aria-selected", String(isActive));
+        });
+        cmdTextEl.textContent = INSTALL_METHODS[method].cmd;
+        noteEl.innerHTML = INSTALL_METHODS[method].note;
+        copyBtn.dataset.umamiEventMethod = method;
+        copyBtn.textContent = "Copy";
+        copyBtn.classList.remove("copied");
+      });
+    });
+
     copyBtn.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(cmdText);
+        await navigator.clipboard.writeText(INSTALL_METHODS[currentMethod].cmd);
         copyBtn.textContent = "Copied!";
         copyBtn.classList.add("copied");
         setTimeout(() => {
@@ -598,7 +666,7 @@
         }, 1800);
       } catch {
         const range = document.createRange();
-        range.selectNodeContents(document.getElementById("install-cmd"));
+        range.selectNodeContents(cmdTextEl);
         const sel = window.getSelection();
         sel.removeAllRanges();
         sel.addRange(range);

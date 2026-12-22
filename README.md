@@ -84,7 +84,7 @@ Click any lit light, hover row, or notification banner to **clear it and jump st
 
 - **Pure native Swift, zero dependencies** — no Electron, no Node runtime, no Homebrew required, ~0% CPU when idle.
 - **100% local & fail-open** — communicates over a private Unix socket (`0600`), no network ports, no telemetry, never blocks your agent.
-- **Always visible, never in the way** — floats across all Spaces and fullscreen apps without stealing focus; pick from 4 shapes (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, and Dark/Light/System themes.
+- **Always visible, never in the way** — floats across all Spaces and fullscreen apps without stealing focus (or hide the widget anytime for menu-bar-only mode); pick from 4 shapes (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, and Dark/Light/System themes.
 - **Multi-agent & multi-tab ready** — tracks simultaneous sessions independently with count badges and per-session hover details.
 - **Sounds, banners & Quiet Mode** — native macOS system sounds, optional Notification Center banners, and timed Quiet Mode.
 
@@ -98,16 +98,31 @@ Click any lit light, hover row, or notification banner to **clear it and jump st
 
 Requires **macOS 14+** and Apple Command Line Tools (`xcode-select --install`; full Xcode is not needed).
 
+**One-line installer (recommended):**
+
 ```bash
 curl -fsSL https://agentstatus.app/install.sh | bash
 ```
 
-This downloads the latest release, compiles `~/Applications/AgentStatus.app` + `~/.local/bin/agent-status` locally (no Gatekeeper warning), wires up hooks **only for agents already detected on your Mac**, and launches the app.
+**Or via Homebrew:**
 
-- **Update anytime:** `agent-status update` (or `agent-status update --check` to preview).
-- **Prefer building from a clone?** `git clone https://github.com/justadamoa/agent-status.git && cd agent-status && make install`.
+```bash
+brew install justadamoa/tap/agent-status
+"$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh"
+open "$(brew --prefix agent-status)/AgentStatus.app"
+```
+
+**Or build from a git clone:**
+
+```bash
+git clone https://github.com/justadamoa/agent-status.git && cd agent-status && make install
+```
+
+All three flows compile native binaries locally (no Gatekeeper warning) and wire up hooks **only for agents already detected on your Mac**.
+
+- **Update anytime:** `agent-status update` (or `brew upgrade agent-status` for Homebrew installs).
 - **Exact iTerm2 tab focus:** Allow **AgentStatus → iTerm2** in *System Settings → Privacy & Security → Automation*.
-- **Uninstall:** `agent-status uninstall` (or `agent-status uninstall --purge-prefs` to also clear preferences; `--hooks-only` or `--claude`/`--codex`/`--agy`/`--opencode`/`--pi` to remove hooks only).
+- **Uninstall:** `agent-status uninstall` (or `"$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh" --remove && brew uninstall agent-status` for Homebrew installs; add `--purge-prefs` to clear preferences, or `--claude`/`--codex`/`--agy`/`--opencode`/`--pi` to remove one agent's hooks).
 
 ## Documentation
 
@@ -119,7 +134,7 @@ This downloads the latest release, compiles `~/Applications/AgentStatus.app` + `
 
 ## Roadmap
 
-- [ ] Easier macOS distribution (Homebrew cask & signed `.dmg`)
+- [ ] Easier macOS distribution (signed `.dmg`)
 - [ ] Codex shared-daemon exact-tab focus
 - [ ] More CLI and desktop app integrations
 - [ ] Windows & Linux support

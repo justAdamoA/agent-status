@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/.build-swiftc"
-CACHE_DIR="/tmp/agent-status-swift-cache"
+CACHE_DIR="${AGENT_STATUS_CACHE_DIR:-${TMPDIR:-/tmp}/agent-status-swift-cache}"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/AgentStatus.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"

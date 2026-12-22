@@ -1,0 +1,105 @@
+name: Update Homebrew Tap
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish to Homebrew (e.g. v0.6.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve tag and tarball SHA256
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$RELEASE_TAG}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Error: invalid release tag '$TAG' (expected vX.Y or vX.Y.Z)." >&2
+            exit 1
+          fi
+          URL="https://github.com/justadamoa/agent-status/archive/refs/tags/${TAG}.tar.gz"
+          SHA256="$(curl -fsSL "$URL" | sha256sum | awk '{print $1}')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout justAdamoA/homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: justAdamoA/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Formula/agent-status.rb
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          URL: ${{ steps.release.outputs.url }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          formula = pathlib.Path("homebrew-tap/Formula/agent-status.rb")
+          text = formula.read_text(encoding="utf-8")
+
+          url = os.environ["URL"]
+          sha = os.environ["SHA256"]
+
+          new_text, url_count = re.subn(
+              r'^(\s*url\s+)"[^"]+"',
+              rf'\1"{url}"',
+              text,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          new_text, sha_count = re.subn(
+              r'^(\s*sha256\s+)"[0-9a-f]{64}"',
+              rf'\1"{sha}"',
+              new_text,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          assert url_count == 1 and sha_count == 1, f"Failed to update formula (url={url_count}, sha={sha_count})"
+
+          # v0.5.1+ respects AGENT_STATUS_CACHE_DIR in scripts/build-app.sh (replace the v0.5.0 inreplace workaround)
+          if os.environ["TAG"] != "v0.5.0":
+              new_text = new_text.replace(
+                  '    inreplace "scripts/build-app.sh", "/tmp/agent-status-swift-cache", (buildpath/".swift-cache").to_s\n',
+                  '    ENV["AGENT_STATUS_CACHE_DIR"] = (buildpath/".swift-cache").to_s\n',
+              )
+
+          formula.write_text(new_text, encoding="utf-8")
+          PY
+
+      - name: Commit and push formula update
+        working-directory: homebrew-tap
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if git diff --quiet Formula/agent-status.rb; then
+            echo "Formula is already up to date for ${TAG}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/agent-status.rb
+          git commit -m "chore: bump agent-status to ${TAG}"
+          git push origin HEAD:main

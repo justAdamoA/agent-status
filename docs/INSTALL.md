@@ -25,6 +25,26 @@ curl -fsSL https://agentstatus.app/install.sh | bash -s -- --no-hooks
 curl -fsSL https://agentstatus.app/install.sh | bash -s -- --ref main
 ```
 
+### Homebrew
+
+```bash
+brew install justadamoa/tap/agent-status
+```
+
+Homebrew installs the `agent-status` CLI into your `PATH` and places `AgentStatus.app` inside the Homebrew prefix (Homebrew's sandbox does not edit files in `$HOME` during `brew install`). To finish setup:
+
+```bash
+# Wire up hooks for detected agents (supports --agy, --codex, --pi, --opencode, --claude, --all-hooks)
+"$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh"
+
+# Optionally link into ~/Applications for Spotlight, then launch
+mkdir -p ~/Applications
+ln -sf "$(brew --prefix agent-status)/AgentStatus.app" ~/Applications/AgentStatus.app
+open "$(brew --prefix agent-status)/AgentStatus.app"
+```
+
+Upgrade anytime with `brew upgrade agent-status`. To uninstall, remove hooks first if desired (`"$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh" --remove`), then run `brew uninstall agent-status`.
+
 ### Or install from a local git clone
 
 ```bash
