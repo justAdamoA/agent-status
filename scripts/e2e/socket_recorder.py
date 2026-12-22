@@ -7,7 +7,7 @@ import socket
 import threading
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 
 class SocketRecorder:
@@ -16,6 +16,7 @@ class SocketRecorder:
     def __init__(self, socket_path: Path):
         self.socket_path = Path(socket_path)
         self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
         self._events: list[dict[str, Any]] = []
         self._stop = threading.Event()
         self._sock: Optional[socket.socket] = None
@@ -67,6 +68,21 @@ class SocketRecorder:
         with self._lock:
             return list(self._events)
 
+    def wait_for(
+        self,
+        predicate: Callable[[list[dict[str, Any]]], bool],
+        timeout: float = 15.0,
+    ) -> bool:
+        deadline = time.monotonic() + timeout
+        with self._cond:
+            while True:
+                if predicate(self._events):
+                    return True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._cond.wait(timeout=min(remaining, 0.25))
+
     def _serve(self) -> None:
         assert self._sock is not None
         while not self._stop.is_set():
@@ -93,8 +109,9 @@ class SocketRecorder:
                     payload = json.loads(line)
                 except json.JSONDecodeError:
                     payload = {"_raw": line}
-                with self._lock:
+                with self._cond:
                     self._events.append({"ts": time.time(), "request": payload})
+                    self._cond.notify_all()
             conn.sendall(b'{"ok":true}\n')
         except OSError:
             pass

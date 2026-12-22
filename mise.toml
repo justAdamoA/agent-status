@@ -14,9 +14,29 @@ run = "node --test Tests/run-pi-tests.ts"
 description = "Test the Antigravity hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_agy_hooks.py"
 
+[tasks.e2e]
+description = "Run local-mock E2E suites for all 5 agents"
+depends = ["e2e:agy", "e2e:claude", "e2e:codex", "e2e:opencode", "e2e:pi"]
+
 [tasks."e2e:agy"]
 description = "Run local-mock E2E suite against installed agy CLI"
 run = "python3 scripts/e2e/run_agy.py"
+
+[tasks."e2e:claude"]
+description = "Run local-mock E2E suite against installed claude CLI"
+run = "python3 scripts/e2e/run_claude.py"
+
+[tasks."e2e:codex"]
+description = "Run local-mock E2E suite against installed codex CLI"
+run = "python3 scripts/e2e/run_codex.py"
+
+[tasks."e2e:opencode"]
+description = "Run local-mock E2E suite against installed opencode CLI"
+run = "python3 scripts/e2e/run_opencode.py"
+
+[tasks."e2e:pi"]
+description = "Run local-mock E2E suite against installed pi CLI"
+run = "python3 scripts/e2e/run_pi.py"
 
 [tasks."test:claude"]
 description = "Test the Claude Code hook installer (Python 3, temp dirs only)"

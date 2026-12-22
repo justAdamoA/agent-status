@@ -25,7 +25,7 @@ on:
 jobs:
   build-and-test:
     name: Format, Lint, Test & Build (macOS)
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
       - name: Checkout
@@ -78,11 +78,11 @@ jobs:
   e2e:
     name: E2E (${{ matrix.agent }})
     needs: build-and-test
-    runs-on: macos-15
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
-        agent: [agy]
+        agent: [claude, agy, codex, opencode, pi]
 
     steps:
       - name: Checkout
@@ -97,12 +97,38 @@ jobs:
       - name: Make CLI executable
         run: chmod +x dist/agent-status
 
+      - name: Set up Node.js
+        if: matrix.agent == 'codex' || matrix.agent == 'pi'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install latest Antigravity CLI (agy)
         if: matrix.agent == 'agy'
         run: |
           curl -fsSL https://antigravity.google/cli/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "$HOME/.gemini/antigravity-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Install latest Claude Code (claude)
+        if: matrix.agent == 'claude'
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install latest OpenAI Codex CLI (codex)
+        if: matrix.agent == 'codex'
+        run: npm install -g @openai/codex
+
+      - name: Install latest OpenCode V2 (opencode)
+        if: matrix.agent == 'opencode'
+        run: |
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
+      - name: Install latest Pi Coding Agent (pi)
+        if: matrix.agent == 'pi'
+        run: npm install -g @mariozechner/pi-coding-agent
 
       - name: Run E2E scenarios (${{ matrix.agent }})
         run: python3 "scripts/e2e/run_${{ matrix.agent }}.py" --cli dist/agent-status --artifacts-dir e2e-artifacts

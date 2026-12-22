@@ -200,7 +200,7 @@ public enum AgyHookProcessor {
                 (args["toolSummary"] as? String)
                 ?? (args["CommandLine"] as? String).map { String($0.prefix(60)) }
                 ?? "Command needs approval"
-            return (summary, 10.0)
+            return (summary, 30.0)
         }
 
         // File writes/edits requesting artifact feedback or targeting outside workspace

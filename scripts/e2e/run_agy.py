@@ -7,7 +7,6 @@ Zero API keys required. Runs the real `agy` binary + real `hooks/install-agy-hoo
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,13 +16,20 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
+from common import (  # noqa: E402
+    REPO_ROOT,
+    ScenarioResult,
+    assert_working_then_final,
+    clean_env,
+    detect_version,
+    emit_summary_and_artifacts,
+    reqs,
+    resolve_cli,
+)
 from mock_gemini import MockGeminiServer, ScriptedResponse, error_response, text_response, tool_call_response  # noqa: E402
 from socket_recorder import SocketRecorder  # noqa: E402
-
-PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 
 
 @dataclass
@@ -33,45 +39,6 @@ class Scenario:
     prompt: str
     check: Callable[[list[dict[str, Any]]], tuple[bool, str]]
     extra_args: list[str] = field(default_factory=list)
-
-
-@dataclass
-class ScenarioResult:
-    name: str
-    passed: bool
-    duration_s: float
-    message: str
-    events: list[dict[str, Any]]
-    exit_code: int
-    stdout: str
-    stderr: str
-
-
-def detect_agy_version() -> str:
-    try:
-        res = subprocess.run(["agy", "--version"], capture_output=True, text=True, timeout=10)
-        out = (res.stdout or res.stderr).strip()
-        return out.splitlines()[0] if out else "unknown"
-    except Exception as exc:
-        return f"error: {exc}"
-
-
-def resolve_cli(cli_arg: Optional[str]) -> Path:
-    if cli_arg:
-        path = Path(cli_arg).expanduser()
-        if path.is_file() and os.access(path, os.X_OK):
-            return path.resolve()
-        raise FileNotFoundError(f"Explicit --cli path is not an executable file: {path}")
-
-    for path in (REPO_ROOT / "dist" / "agent-status", Path.home() / ".local" / "bin" / "agent-status"):
-        if path.is_file() and os.access(path, os.X_OK):
-            return path.resolve()
-    which = shutil.which("agent-status")
-    if which:
-        return Path(which).resolve()
-    raise FileNotFoundError(
-        "Could not find executable 'agent-status' binary. Run `make build` or pass --cli /path/to/agent-status."
-    )
 
 
 def install_agy_hooks(home_dir: Path, cli_path: Path) -> None:
@@ -98,14 +65,12 @@ def run_agy_turn(
     extra_args: list[str],
     timeout: int = 30,
 ) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    for var in PROXY_VARS:
-        env.pop(var, None)
-    env["NO_PROXY"] = "127.0.0.1,localhost"
-    env["HOME"] = str(home_dir)
-    env["GEMINI_API_KEY"] = "mock-e2e-key"
-    env["GOOGLE_GEMINI_BASE_URL"] = mock_url
-    env["AGENT_STATUS_SOCKET"] = str(socket_path)
+    env = clean_env(
+        HOME=str(home_dir),
+        GEMINI_API_KEY="mock-e2e-key",
+        GOOGLE_GEMINI_BASE_URL=mock_url,
+        AGENT_STATUS_SOCKET=str(socket_path),
+    )
     cmd = [
         "agy",
         "--no-server",
@@ -120,39 +85,10 @@ def run_agy_turn(
     return subprocess.run(cmd, cwd=str(workspace_dir), env=env, capture_output=True, text=True, timeout=timeout)
 
 
-def reqs(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [e["request"] for e in events]
-
-
-def assert_working_then_final(
-    events: list[dict[str, Any]],
-    expected_status: str,
-    detail_contains: Optional[str] = None,
-) -> tuple[bool, str]:
-    items = reqs(events)
-    if not items:
-        return False, "no IPC events received"
-
-    if not any(r.get("action") == "working_start" and r.get("agent") == "agy" for r in items):
-        return False, f"missing working_start; got {[r.get('action') for r in items]}"
-
-    final = items[-1]
-    if final.get("action") != "set" or final.get("status") != expected_status:
-        return False, f"expected final set({expected_status}), got {final.get('action')}({final.get('status')})"
-    if final.get("agent") != "agy":
-        return False, f"expected agent='agy', got {final.get('agent')!r}"
-    if not final.get("conversationId"):
-        return False, "missing conversationId on final event"
-    if detail_contains is not None and detail_contains not in (final.get("detail") or ""):
-        return False, f"expected detail containing {detail_contains!r}, got {final.get('detail')!r}"
-
-    return True, f"working_start -> set({expected_status})"
-
-
 def assert_no_approval_done(events: list[dict[str, Any]], detail_contains: str) -> tuple[bool, str]:
     if any(r.get("status") == "approval" for r in reqs(events)):
         return False, f"unexpected approval event in {[r.get('status') for r in reqs(events)]}"
-    return assert_working_then_final(events, "done", detail_contains)
+    return assert_working_then_final(events, "agy", "done", detail_contains)
 
 
 def assert_tool_lifecycle(
@@ -195,13 +131,13 @@ def build_scenarios(workspace_dir: Path, outside_dir: Path) -> list[Scenario]:
             name="done",
             responses=[text_response("All checks passed.")],
             prompt="Run a quick check",
-            check=lambda ev: assert_working_then_final(ev, "done", "All checks passed."),
+            check=lambda ev: assert_working_then_final(ev, "agy", "done", "All checks passed."),
         ),
         Scenario(
             name="question_text",
             responses=[text_response("Should I deploy this now?")],
             prompt="Ask me before deploying",
-            check=lambda ev: assert_working_then_final(ev, "question", "Should I deploy this now?"),
+            check=lambda ev: assert_working_then_final(ev, "agy", "question", "Should I deploy this now?"),
         ),
         Scenario(
             name="sandboxed_command_no_approval",
@@ -248,7 +184,7 @@ def build_scenarios(workspace_dir: Path, outside_dir: Path) -> list[Scenario]:
                 text_response("Handled bypass."),
             ],
             prompt="Run an unsandboxed command",
-            check=lambda ev: assert_tool_lifecycle(ev, status="approval", delay=10.0),
+            check=lambda ev: assert_tool_lifecycle(ev, status="approval", delay=30.0),
             extra_args=["--sandbox", "--dangerously-skip-permissions"],
         ),
         Scenario(
@@ -299,7 +235,7 @@ def build_scenarios(workspace_dir: Path, outside_dir: Path) -> list[Scenario]:
             name="failed_api_error",
             responses=[error_response(500, "Simulated upstream failure")],
             prompt="Trigger an API failure",
-            check=lambda ev: assert_working_then_final(ev, "failed"),
+            check=lambda ev: assert_working_then_final(ev, "agy", "failed"),
         ),
     ]
 
@@ -351,45 +287,6 @@ def run_scenario(
         )
 
 
-def build_summary_markdown(version: str, results: list[ScenarioResult]) -> str:
-    lines = [
-        f"### E2E: Antigravity (`agy` `{version}`)",
-        "",
-        "| Scenario | Result | Duration | Notes |",
-        "| --- | --- | --- | --- |",
-    ]
-    for r in results:
-        badge = "✅ Pass" if r.passed else "❌ Fail"
-        note = r.message.replace("|", "\\|").replace("\n", " ")
-        if len(note) > 120:
-            note = note[:117] + "..."
-        lines.append(f"| `{r.name}` | {badge} | {r.duration_s:.1f}s | {note} |")
-    lines.append("")
-    return "\n".join(lines)
-
-
-def write_artifacts(out_dir: Path, version: str, results: list[ScenarioResult]) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    report = {
-        "agent": "agy",
-        "version": version,
-        "results": [
-            {
-                "name": r.name,
-                "passed": r.passed,
-                "duration_s": round(r.duration_s, 3),
-                "message": r.message,
-                "exit_code": r.exit_code,
-                "events": r.events,
-                "stdout": r.stdout,
-                "stderr": r.stderr[-2000:],
-            }
-            for r in results
-        ],
-    }
-    (out_dir / "agy-e2e-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run local-mock E2E tests for agy hooks.")
     parser.add_argument("--cli", help="Path to agent-status binary")
@@ -397,7 +294,7 @@ def main() -> int:
     args = parser.parse_args()
 
     cli_path = resolve_cli(args.cli)
-    version = detect_agy_version()
+    version = detect_version(["agy", "--version"])
     print(f"Running agy E2E suite (agy={version}, cli={cli_path})", flush=True)
 
     # Keep only the socket under /tmp (<104-byte sun_path limit); workspace/outside stay outside /tmp
@@ -431,17 +328,13 @@ def main() -> int:
                 results.append(res)
                 print(f"{'PASS' if res.passed else 'FAIL'} ({res.duration_s:.1f}s) - {res.message}", flush=True)
 
-    summary_md = build_summary_markdown(version, results)
-    print("\n" + summary_md, flush=True)
-
-    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary_file:
-        with open(summary_file, "a", encoding="utf-8") as fh:
-            fh.write(summary_md + "\n")
-
-    if args.artifacts_dir:
-        write_artifacts(Path(args.artifacts_dir), version, results)
-
+    emit_summary_and_artifacts(
+        agent="agy",
+        title="Antigravity (`agy`)",
+        version=version,
+        results=results,
+        artifacts_dir=args.artifacts_dir,
+    )
     return 0 if all(r.passed for r in results) else 1
 
 

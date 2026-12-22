@@ -162,7 +162,8 @@ export default Plugin.define({
         if (!attention && outcome?.status === "done" && !state.child && state.messageID) {
           const result = await read((signal) => ctx.session.context({ sessionID: state.id }, { signal }));
           if (revision !== state.revision || controller.signal.aborted) continue;
-          const message = result?.data?.find((message) => message.id === state.messageID && message.type === "assistant");
+          const messages = Array.isArray(result) ? result : result?.data;
+          const message = messages?.find((message: any) => message.id === state.messageID && message.type === "assistant");
           const text = Array.isArray(message?.content) ? message.content
             .filter((part: any) => part.type === "text" && typeof part.text === "string")
             .map((part: any) => part.text).join("\n") : "";

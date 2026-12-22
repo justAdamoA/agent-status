@@ -175,7 +175,7 @@ do {
     let req = AgyHookProcessor.process(payloadData: bypassData, env: sampleEnv)
     assertEqual(req?.status, .approval, "bypass run_command approval")
     assertEqual(req?.detail, "Install jq", "bypass run_command detail")
-    assertEqual(req?.delaySeconds, 10.0, "bypass run_command debounced 10s")
+    assertEqual(req?.delaySeconds, 30.0, "bypass run_command debounced 30s")
 
     let postBypass = encodeJSON([
         "hookEventName": "PostToolUse",
