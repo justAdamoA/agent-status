@@ -128,7 +128,9 @@ jobs:
 
       - name: Install latest Pi Coding Agent (pi)
         if: matrix.agent == 'pi'
-        run: npm install -g @mariozechner/pi-coding-agent
+        run: |
+          npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest
+          pi --version
 
       - name: Run E2E scenarios (${{ matrix.agent }})
         run: python3 "scripts/e2e/run_${{ matrix.agent }}.py" --cli dist/agent-status --artifacts-dir e2e-artifacts

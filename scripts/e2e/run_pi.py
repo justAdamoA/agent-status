@@ -33,6 +33,7 @@ from mock_openai import (  # noqa: E402
     error_response,
     slow_text_response,
     text_response,
+    tool_call_response,
 )
 from socket_recorder import SocketRecorder  # noqa: E402
 
@@ -134,7 +135,9 @@ def run_interactive_scenarios(
         t0 = time.monotonic()
         send_prompt("Run a quick check")
         recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=12.0)
-        ok, msg = assert_working_then_final(recorder.events, "pi", "done", "All Pi checks passed.")
+        ok, msg = assert_working_then_final(
+            recorder.events, "pi", "done", "All Pi checks passed.", project=workspace_dir.name, same_conversation=True
+        )
         results.append(ScenarioResult("done", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
         # 2. Question (text ending with ?)
@@ -143,10 +146,38 @@ def run_interactive_scenarios(
         t0 = time.monotonic()
         send_prompt("Ask me a question")
         recorder.wait_for(lambda ev: has_status(ev, "question"), timeout=12.0)
-        ok, msg = assert_working_then_final(recorder.events, "pi", "question", "Should I deploy this now?")
+        ok, msg = assert_working_then_final(
+            recorder.events, "pi", "question", "Should I deploy this now?", project=workspace_dir.name, same_conversation=True
+        )
         results.append(ScenarioResult("question_text", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
-        # 3. Failed API error
+        # 3. Retry: a transient 503 must not surface as Failed; only the settled outcome counts
+        recorder.clear()
+        mock_server.set_responses([error_response(503, "Service temporarily unavailable"), text_response("Recovered after retry.")])
+        t0 = time.monotonic()
+        send_prompt("Trigger a transient error")
+        recorder.wait_for(lambda ev: has_status(ev, "done") or has_status(ev, "failed"), timeout=25.0)
+        ok, msg = assert_working_then_final(
+            recorder.events, "pi", "done", "Recovered after retry.", project=workspace_dir.name, same_conversation=True
+        )
+        if ok and has_status(recorder.events, "failed"):
+            ok, msg = False, "transient error surfaced as failed before the retry succeeded"
+        results.append(ScenarioResult("retry_then_done", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+        # 4. Tool turn: tool call, then the final text decides the status
+        recorder.clear()
+        mock_server.set_responses([tool_call_response("bash", {"command": "echo e2e-tool"}), text_response("Tool run finished.")])
+        t0 = time.monotonic()
+        send_prompt("Run a tool")
+        recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=12.0)
+        ok, msg = assert_working_then_final(
+            recorder.events, "pi", "done", "Tool run finished.", project=workspace_dir.name, same_conversation=True
+        )
+        if ok and sum(1 for r in reqs(recorder.events) if r.get("action") == "set") != 1:
+            ok, msg = False, f"expected exactly one set() for a tool turn; got {[r.get('action') for r in reqs(recorder.events)]}"
+        results.append(ScenarioResult("tool_turn_done", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
+
+        # 5. Failed API error
         recorder.clear()
         mock_server.set_responses([error_response(401, "Invalid mock API key")])
         t0 = time.monotonic()
@@ -155,7 +186,7 @@ def run_interactive_scenarios(
         ok, msg = assert_working_then_final(recorder.events, "pi", "failed")
         results.append(ScenarioResult("failed_api_error", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
-        # 4. Failed max tokens (stopReason == length)
+        # 6. Failed max tokens (stopReason == length)
         recorder.clear()
         mock_server.set_responses([text_response("Truncated output...", finish_reason="length")])
         t0 = time.monotonic()
@@ -164,7 +195,7 @@ def run_interactive_scenarios(
         ok, msg = assert_working_then_final(recorder.events, "pi", "failed", "Reply cut off")
         results.append(ScenarioResult("failed_max_tokens", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
-        # 5. Abort with Esc
+        # 7. Abort with Esc
         recorder.clear()
         mock_server.set_responses([slow_text_response("Should be aborted", hold_seconds=12.0)])
         t0 = time.monotonic()
@@ -179,7 +210,7 @@ def run_interactive_scenarios(
         msg = "working_start -> Esc -> clear" if ok else f"expected working_start -> clear; got {[r.get('action') for r in items]}"
         results.append(ScenarioResult("abort_esc", ok, time.monotonic() - t0, msg, recorder.events, stdout=pty.output))
 
-        # 6. Quit (/quit -> session_shutdown -> clear)
+        # 8. Quit (/quit -> session_shutdown -> clear)
         recorder.clear()
         t0 = time.monotonic()
         send_prompt("/quit")

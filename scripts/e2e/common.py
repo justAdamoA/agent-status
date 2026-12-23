@@ -78,7 +78,12 @@ def assert_working_then_final(
     agent: str,
     expected_status: str,
     detail_contains: Optional[str] = None,
+    *,
+    project: Optional[str] = None,
+    same_conversation: bool = False,
 ) -> tuple[bool, str]:
+    """Check working_start then a final set(). With `same_conversation`, every working_start / set must share one
+    conversationId (a different id would leave the Working light stuck). `project` pins the final event's project."""
     items = reqs(events)
     if not items:
         return False, "no IPC events received"
@@ -93,6 +98,12 @@ def assert_working_then_final(
         return False, f"expected agent={agent!r}, got {final.get('agent')!r}"
     if not final.get("conversationId"):
         return False, "missing conversationId on final event"
+    if project is not None and final.get("project") != project:
+        return False, f"expected project={project!r}, got {final.get('project')!r}"
+    if same_conversation:
+        ids = {r.get("conversationId") for r in items if r.get("action") in ("working_start", "set")}
+        if ids != {final.get("conversationId")}:
+            return False, f"conversationId differs between working_start and set: {sorted(map(str, ids))}"
     if detail_contains is not None and detail_contains not in (final.get("detail") or ""):
         return False, f"expected detail containing {detail_contains!r}, got {final.get('detail')!r}"
 
