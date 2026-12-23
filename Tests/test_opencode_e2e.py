@@ -4,6 +4,7 @@
 import contextlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,8 @@ import unittest
 import urllib.request
 from pathlib import Path
 from unittest.mock import patch
+
+os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts" / "e2e"))

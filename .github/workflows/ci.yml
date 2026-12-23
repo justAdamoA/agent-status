@@ -62,6 +62,7 @@ jobs:
 
   build-and-test:
     name: Format, Lint, Test & Build (macOS)
+    needs: lint-and-plugin-tests
     runs-on: macos-15
 
     steps:
