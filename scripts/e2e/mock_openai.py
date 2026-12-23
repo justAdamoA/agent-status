@@ -18,6 +18,7 @@ class OpenAIResponse:
     error_message: Optional[str] = None
     hold_seconds: float = 0.0
     prompt_contains: Optional[str] = None
+    commentary: Optional[str] = None
 
 
 def text_response(text: str, finish_reason: str = "stop") -> OpenAIResponse:
@@ -269,6 +270,32 @@ class MockOpenAIServer:
                 if spec.tool_call is not None:
                     if not self._wait_hold(spec.hold_seconds):
                         return
+                    output = []
+                    output_index = 0
+                    if spec.commentary is not None:
+                        commentary_id = f"commentary_mock_{idx}"
+                        commentary_item = {
+                            "id": commentary_id, "type": "message", "status": "completed",
+                            "role": "assistant", "phase": "commentary",
+                            "content": [{"type": "output_text", "text": spec.commentary, "annotations": []}],
+                        }
+                        self._emit_sse(json.dumps({
+                            "type": "response.output_item.added", "output_index": 0,
+                            "item": {**commentary_item, "status": "in_progress", "content": []},
+                        }), event="response.output_item.added")
+                        self._emit_sse(json.dumps({
+                            "type": "response.output_text.delta", "item_id": commentary_id,
+                            "output_index": 0, "content_index": 0, "delta": spec.commentary,
+                        }), event="response.output_text.delta")
+                        self._emit_sse(json.dumps({
+                            "type": "response.output_text.done", "item_id": commentary_id,
+                            "output_index": 0, "content_index": 0, "text": spec.commentary,
+                        }), event="response.output_text.done")
+                        self._emit_sse(json.dumps({
+                            "type": "response.output_item.done", "output_index": 0, "item": commentary_item,
+                        }), event="response.output_item.done")
+                        output.append(commentary_item)
+                        output_index = 1
                     name, args = spec.tool_call
                     args_str = json.dumps(args)
                     fc_item = {
@@ -280,25 +307,25 @@ class MockOpenAIServer:
                         "arguments": args_str,
                     }
                     self._emit_sse(
-                        json.dumps({"type": "response.output_item.added", "output_index": 0, "item": {**fc_item, "status": "in_progress", "arguments": ""}}),
+                        json.dumps({"type": "response.output_item.added", "output_index": output_index, "item": {**fc_item, "status": "in_progress", "arguments": ""}}),
                         event="response.output_item.added",
                     )
                     self._emit_sse(
-                        json.dumps({"type": "response.function_call_arguments.delta", "item_id": item_id, "output_index": 0, "delta": args_str}),
+                        json.dumps({"type": "response.function_call_arguments.delta", "item_id": item_id, "output_index": output_index, "delta": args_str}),
                         event="response.function_call_arguments.delta",
                     )
                     self._emit_sse(
-                        json.dumps({"type": "response.function_call_arguments.done", "item_id": item_id, "output_index": 0, "arguments": args_str}),
+                        json.dumps({"type": "response.function_call_arguments.done", "item_id": item_id, "output_index": output_index, "arguments": args_str}),
                         event="response.function_call_arguments.done",
                     )
                     self._emit_sse(
-                        json.dumps({"type": "response.output_item.done", "output_index": 0, "item": fc_item}),
+                        json.dumps({"type": "response.output_item.done", "output_index": output_index, "item": fc_item}),
                         event="response.output_item.done",
                     )
                     done_resp = {
                         **base_resp,
                         "status": "completed",
-                        "output": [fc_item],
+                        "output": [*output, fc_item],
                         "usage": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
                     }
                 else:

@@ -62,8 +62,8 @@ jobs:
       - name: Run Claude Code hook installer tests
         run: python3 Tests/test_claude_hooks.py
 
-      - name: Run Codex hook installer tests
-        run: python3 Tests/test_codex_hooks.py
+      - name: Run Codex hook installer and E2E harness tests
+        run: make test-codex
 
       - name: Build AgentStatus.app and CLI
         run: ./scripts/build-app.sh
@@ -134,6 +134,10 @@ jobs:
         run: |
           npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest
           pi --version
+
+      - name: Build native Codex E2E status server
+        if: matrix.agent == 'codex'
+        run: make e2e-server
 
       - name: Run E2E scenarios (${{ matrix.agent }})
         run: python3 "scripts/e2e/run_${{ matrix.agent }}.py" --cli dist/agent-status --artifacts-dir e2e-artifacts

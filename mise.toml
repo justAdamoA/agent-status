@@ -28,7 +28,12 @@ run = "python3 scripts/e2e/run_claude.py"
 
 [tasks."e2e:codex"]
 description = "Run local-mock E2E suite against installed codex CLI"
+depends = ["e2e:server"]
 run = "python3 scripts/e2e/run_codex.py"
+
+[tasks."e2e:server"]
+description = "Build the native headless status server for Codex E2E"
+run = "bash scripts/build-e2e-server.sh"
 
 [tasks."e2e:opencode"]
 description = "Run local-mock E2E suite against installed opencode CLI"
@@ -43,8 +48,8 @@ description = "Test the Claude Code hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_claude_hooks.py"
 
 [tasks."test:codex"]
-description = "Test Codex hook installer (Python 3, temp dirs only)"
-run = "python3 Tests/test_codex_hooks.py"
+description = "Test Codex hook installer and E2E harness (Python 3, temp dirs only)"
+run = "make test-codex"
 
 [tasks."install:codex"]
 description = "Manage only Codex hooks (pass --dry-run to preview)"

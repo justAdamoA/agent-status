@@ -13,6 +13,9 @@ make coverage       # ./scripts/test.sh --coverage
 make test-opencode  # node --test Tests/run-opencode-tests.ts (Node 22.18+)
 make test-claude    # python3 Tests/test_claude_hooks.py (Claude hook installer; temp dirs only)
 make test-pi        # node --test Tests/run-pi-tests.ts (Pi extension; Node 22.18+, fixtures from a real Pi capture)
+make test-codex     # Codex hook installer + E2E harness regression tests (Python 3, no Codex required)
+make e2e-codex      # Real installed Codex + native headless app state, local mock API, isolated temp homes
+make e2e-codex ARGS="--only failed_api_error" # Select a scenario; artifacts saved under .build-swiftc/e2e/artifacts/
 
 # Format & lint Swift code (built-in Swift 6 `swift format` + .swift-format)
 make format

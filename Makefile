@@ -2,7 +2,7 @@
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
 .PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
 .PHONY: test-codex install-codex-hooks remove-codex-hooks
-.PHONY: test-pi e2e e2e-agy e2e-claude e2e-codex e2e-opencode e2e-pi
+.PHONY: test-pi e2e e2e-server e2e-agy e2e-claude e2e-codex e2e-opencode e2e-pi
 
 help:
 	@echo "Available targets:"
@@ -15,11 +15,12 @@ help:
 	@echo "  make e2e-agy           Run local-mock E2E suite against installed agy CLI"
 	@echo "  make e2e-claude        Run local-mock E2E suite against installed claude CLI"
 	@echo "  make e2e-codex         Run local-mock E2E suite against installed codex CLI"
+	@echo "  make e2e-server        Build the native headless status server for Codex E2E"
 	@echo "  make e2e-opencode      Run local-mock E2E suite against installed opencode CLI"
 	@echo "  make e2e-pi            Run local-mock E2E suite against installed pi CLI"
 	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
 	@echo "  make test-pi           Test the Pi extension (Node.js 22.18+)"
-	@echo "  make test-codex        Test the Codex hook installer (Python 3, temp dirs only)"
+	@echo "  make test-codex        Test the Codex hook installer and E2E harness (Python 3, temp dirs only)"
 	@echo "  make install-codex-hooks    Manage only Codex hooks (ARGS=--dry-run to preview)"
 	@echo "  make remove-codex-hooks     Remove only AgentStatus Codex handlers"
 	@echo "  make install-claude-hooks    Add AgentStatus hooks to ~/.claude/settings.json (ARGS=--dry-run to preview)"
@@ -66,7 +67,10 @@ e2e-agy:
 e2e-claude:
 	python3 scripts/e2e/run_claude.py $(ARGS)
 
-e2e-codex:
+e2e-server:
+	bash scripts/build-e2e-server.sh
+
+e2e-codex: e2e-server
 	python3 scripts/e2e/run_codex.py $(ARGS)
 
 e2e-opencode:
@@ -80,6 +84,7 @@ test-claude:
 
 test-codex:
 	python3 Tests/test_codex_hooks.py
+	python3 Tests/test_codex_e2e.py
 
 install-codex-hooks:
 	python3 hooks/install-codex-hooks.py $(ARGS)
@@ -121,8 +126,14 @@ lint:
 	swift format lint --strict --configuration .swift-format -r Sources Tests
 
 lint-shell:
-	@command -v shellcheck >/dev/null || { echo "shellcheck not found (install via: brew install shellcheck)" >&2; exit 1; }
-	shellcheck install.sh scripts/*.sh
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		shellcheck install.sh scripts/*.sh; \
+	elif [ -n "$$CI" ]; then \
+		echo "shellcheck not found (install via: brew install shellcheck)" >&2; \
+		exit 1; \
+	else \
+		echo "Warning: shellcheck not found — skipping shell lint (install via: brew install shellcheck)" >&2; \
+	fi
 
 ci: lint coverage build
 
