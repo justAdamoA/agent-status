@@ -2,25 +2,170 @@ import AgentStatusCore
 import AppKit
 import SwiftUI
 
+/// Coordinates hover transitions between individual LEDs, the pill housing (working card),
+/// and the open hover popover so moving from a lit LED to its popover is not hijacked by the
+/// working card.
+@MainActor
+final class HoverPopoverCoordinator {
+    enum VisibleCard: Equatable {
+        case light(LightStatus)
+        case working
+    }
+
+    private(set) var visibleCard: VisibleCard?
+    private var hoveredLight: LightStatus?
+    private var isHoveringHousing = false
+    private var isPointerInCard = false
+    private var hideWorkItem: DispatchWorkItem?
+    private var workingSwitchWorkItem: DispatchWorkItem?
+
+    private let hideDelay: TimeInterval
+    private let workingSwitchDelay: TimeInterval
+    private let hasWorkingSessions: () -> Bool
+    private let onShowLight: (LightStatus, Int) -> Void
+    private let onShowWorking: () -> Void
+    private let onHide: () -> Void
+
+    init(
+        hideDelay: TimeInterval = 0.18,
+        workingSwitchDelay: TimeInterval = 0.25,
+        hasWorkingSessions: @escaping () -> Bool,
+        onShowLight: @escaping (LightStatus, Int) -> Void,
+        onShowWorking: @escaping () -> Void,
+        onHide: @escaping () -> Void
+    ) {
+        self.hideDelay = hideDelay
+        self.workingSwitchDelay = workingSwitchDelay
+        self.hasWorkingSessions = hasWorkingSessions
+        self.onShowLight = onShowLight
+        self.onShowWorking = onShowWorking
+        self.onHide = onHide
+    }
+
+    func hoverLight(_ status: LightStatus, index: Int, hovering: Bool) {
+        if hovering {
+            hoveredLight = status
+            cancelPendingTimers()
+            visibleCard = .light(status)
+            onShowLight(status, index)
+        } else {
+            if hoveredLight == status {
+                hoveredLight = nil
+            }
+            if hoveredLight == nil {
+                if isHoveringHousing, hasWorkingSessions() {
+                    scheduleWorkingSwitch()
+                } else {
+                    scheduleHide()
+                }
+            }
+        }
+    }
+
+    func hoverHousing(_ hovering: Bool) {
+        isHoveringHousing = hovering
+        if hovering {
+            if hoveredLight == nil, hasWorkingSessions() {
+                if case .light = visibleCard {
+                    scheduleWorkingSwitch()
+                } else {
+                    cancelPendingTimers()
+                    visibleCard = .working
+                    onShowWorking()
+                }
+            }
+        } else {
+            workingSwitchWorkItem?.cancel()
+            workingSwitchWorkItem = nil
+            if hoveredLight == nil {
+                scheduleHide()
+            }
+        }
+    }
+
+    func hoverCard(_ hovering: Bool) {
+        isPointerInCard = hovering
+        if hovering {
+            cancelPendingTimers()
+        } else {
+            scheduleHide()
+        }
+    }
+
+    func workingSessionsDidChange() {
+        guard visibleCard == .working else { return }
+        if hasWorkingSessions() {
+            onShowWorking()
+        } else {
+            dismissImmediately()
+        }
+    }
+
+    func dismissImmediately() {
+        cancelPendingTimers()
+        isPointerInCard = false
+        visibleCard = nil
+        onHide()
+    }
+
+    private func cancelPendingTimers() {
+        hideWorkItem?.cancel()
+        hideWorkItem = nil
+        workingSwitchWorkItem?.cancel()
+        workingSwitchWorkItem = nil
+    }
+
+    private func scheduleHide() {
+        hideWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.hideWorkItem = nil
+            guard !self.isPointerInCard else { return }
+            self.dismissImmediately()
+        }
+        hideWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + hideDelay, execute: item)
+    }
+
+    private func scheduleWorkingSwitch() {
+        hideWorkItem?.cancel()
+        hideWorkItem = nil
+        workingSwitchWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.workingSwitchWorkItem = nil
+            guard !self.isPointerInCard, self.hoveredLight == nil, self.isHoveringHousing else { return }
+            if self.hasWorkingSessions() {
+                self.visibleCard = .working
+                self.onShowWorking()
+            } else {
+                self.dismissImmediately()
+            }
+        }
+        workingSwitchWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + workingSwitchDelay, execute: item)
+    }
+}
+
 @MainActor
 final class HoverPopoverController {
     private var panel: NSPanel?
-    private var hideWorkItem: DispatchWorkItem?
-    private var isPointerInCard = false
-    private(set) var isShowingWorking = false
 
     private let onSelectEvent: (StatusEvent) -> Void
     private let onSelectWorkingSession: (WorkingSession) -> Void
     private let onDismissWorkingSession: (WorkingSession) -> Void
+    private let onHoverCardChanged: (Bool) -> Void
 
     init(
         onSelectEvent: @escaping (StatusEvent) -> Void,
         onSelectWorkingSession: @escaping (WorkingSession) -> Void,
-        onDismissWorkingSession: @escaping (WorkingSession) -> Void
+        onDismissWorkingSession: @escaping (WorkingSession) -> Void,
+        onHoverCardChanged: @escaping (Bool) -> Void
     ) {
         self.onSelectEvent = onSelectEvent
         self.onSelectWorkingSession = onSelectWorkingSession
         self.onDismissWorkingSession = onDismissWorkingSession
+        self.onHoverCardChanged = onHoverCardChanged
     }
 
     func show(
@@ -36,13 +181,12 @@ final class HoverPopoverController {
             events: events,
             theme: theme,
             onSelectEvent: { [weak self] event in
-                self?.hideImmediately()
                 self?.onSelectEvent(event)
             },
-            onHoverCard: { [weak self] in self?.cardHoverChanged($0) }
+            onHoverCard: { [weak self] in self?.onHoverCardChanged($0) }
         )
 
-        present(contentView, minSize: NSSize(width: 200, height: 44), working: false, near: pillFrame) {
+        present(contentView, minSize: NSSize(width: 200, height: 44), near: pillFrame) {
             width, height, screenFrame in
             let gap: CGFloat = 6
             if format == .horizontal {
@@ -74,7 +218,7 @@ final class HoverPopoverController {
         theme: WidgetTheme
     ) {
         guard !sessions.isEmpty else {
-            hideImmediately()
+            hide()
             return
         }
 
@@ -82,17 +226,15 @@ final class HoverPopoverController {
             sessions: sessions,
             theme: theme,
             onSelectSession: { [weak self] session in
-                self?.hideImmediately()
                 self?.onSelectWorkingSession(session)
             },
             onDismissSession: { [weak self] session in
-                self?.hideImmediately()
                 self?.onDismissWorkingSession(session)
             },
-            onHoverCard: { [weak self] in self?.cardHoverChanged($0) }
+            onHoverCard: { [weak self] in self?.onHoverCardChanged($0) }
         )
 
-        present(contentView, minSize: NSSize(width: 210, height: 52), working: true, near: pillFrame) {
+        present(contentView, minSize: NSSize(width: 210, height: 52), near: pillFrame) {
             width, height, screenFrame in
             let gap: CGFloat = 6
             if format == .horizontal {
@@ -114,14 +256,9 @@ final class HoverPopoverController {
     private func present<Content: View>(
         _ view: Content,
         minSize: NSSize,
-        working: Bool,
         near pillFrame: NSRect,
         origin: (CGFloat, CGFloat, NSRect) -> NSPoint
     ) {
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        isShowingWorking = working
-
         let hosting = NSHostingController(rootView: view)
         hosting.view.layoutSubtreeIfNeeded()
         let fittingSize = hosting.view.fittingSize
@@ -139,31 +276,7 @@ final class HoverPopoverController {
         panel.orderFrontRegardless()
     }
 
-    private func cardHoverChanged(_ hovering: Bool) {
-        isPointerInCard = hovering
-        if hovering {
-            hideWorkItem?.cancel()
-            hideWorkItem = nil
-        } else {
-            scheduleHide()
-        }
-    }
-
-    func scheduleHide() {
-        hideWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            guard let self, !self.isPointerInCard else { return }
-            self.hideImmediately()
-        }
-        hideWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: item)
-    }
-
-    func hideImmediately() {
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        isPointerInCard = false
-        isShowingWorking = false
+    func hide() {
         panel?.orderOut(nil)
     }
 

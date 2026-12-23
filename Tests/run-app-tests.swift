@@ -47,6 +47,7 @@ final class TestRunner {
         testStatusStoreClickActions()
         testSoundPlayerMapping()
         testWidgetSettingsTables()
+        await testHoverPopoverCoordinatorTransitions()
         testCodexCoordinatorIsolation()
         testCodexTerminalClientFocus()
         testCodexCoordinatorCapacityCleanup()
@@ -1024,6 +1025,76 @@ final class TestRunner {
         let followUp = await Task.detached { try? client.send(IPCRequest(action: .ping)) }.value
         assertEqual(followUp?.ok, true, "server remains alive after early client disconnect")
         assertEqual(followUp?.message, "late-pong", "server handles subsequent requests normally")
+    }
+
+    private func testHoverPopoverCoordinatorTransitions() async {
+        var hasWorking = true
+        var shownLights: [LightStatus] = []
+        var workingShows = 0
+        var hides = 0
+
+        let coordinator = HoverPopoverCoordinator(
+            hideDelay: 0.04,
+            workingSwitchDelay: 0.08,
+            hasWorkingSessions: { hasWorking },
+            onShowLight: { status, _ in shownLights.append(status) },
+            onShowWorking: { workingShows += 1 },
+            onHide: { hides += 1 }
+        )
+
+        // 1. Hovering a lit LED, moving across housing, and entering the light popover keeps it open
+        coordinator.hoverHousing(true)
+        coordinator.hoverLight(.done, index: 0, hovering: true)
+        workingShows = 0
+        assertEqual(coordinator.visibleCard, .light(.done), "hovering Done shows Done card")
+        coordinator.hoverLight(.done, index: 0, hovering: false)
+        assertEqual(coordinator.visibleCard, .light(.done), "leaving Done onto housing does not immediately switch")
+        assertEqual(workingShows, 0, "working card not shown immediately on LED exit")
+
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        coordinator.hoverHousing(false)
+        coordinator.hoverCard(true)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        assertEqual(coordinator.visibleCard, .light(.done), "entering Done card cancels working switch and hide")
+        assertEqual(workingShows, 0, "working card never hijacked Done card")
+        assertEqual(hides, 0, "Done card stayed visible while pointer in card")
+
+        // 2. Moving from Done card back onto housing and staying there switches to Working after delay
+        coordinator.hoverCard(false)
+        coordinator.hoverHousing(true)
+        try? await Task.sleep(nanoseconds: 55_000_000)
+        assertEqual(hides, 0, "returning to housing cancels pending card hide")
+        assertEqual(coordinator.visibleCard, .light(.done), "still waiting for switch delay before showing Working")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        assertEqual(coordinator.visibleCard, .working, "staying on housing switches to Working after delay")
+        assertEqual(workingShows, 1, "working card shown once after switch delay")
+
+        // 3. Leaving housing hides Working after hideDelay
+        coordinator.hoverHousing(false)
+        try? await Task.sleep(nanoseconds: 70_000_000)
+        assertEqual(coordinator.visibleCard, nil, "leaving housing hides Working card")
+        assertEqual(hides, 1, "onHide called once")
+
+        // 4. Hovering housing directly when no light card is open shows Working immediately
+        coordinator.hoverHousing(true)
+        assertEqual(coordinator.visibleCard, .working, "direct housing hover shows Working immediately")
+        assertEqual(workingShows, 2, "working card shown immediately without delay")
+
+        // 5. Working sessions finishing while Working card is visible dismisses it
+        hasWorking = false
+        coordinator.workingSessionsDidChange()
+        assertEqual(coordinator.visibleCard, nil, "emptying working sessions dismisses Working card")
+        assertEqual(hides, 2, "onHide called when working sessions cleared")
+
+        // 6. Working sessions finishing during a pending light->working switch dismisses cleanly
+        hasWorking = true
+        coordinator.hoverLight(.done, index: 0, hovering: true)
+        coordinator.hoverLight(.done, index: 0, hovering: false)
+        hasWorking = false
+        try? await Task.sleep(nanoseconds: 110_000_000)
+        assertEqual(coordinator.visibleCard, nil, "pending switch hides instead of sticking when working ends")
+        assertEqual(workingShows, 2, "no empty working card shown after sessions ended")
+        assertEqual(hides, 3, "onHide called when pending switch sees no working sessions")
     }
 }
 

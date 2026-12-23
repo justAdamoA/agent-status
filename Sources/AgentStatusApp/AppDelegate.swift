@@ -47,13 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notificationManager: NotificationManager!
     private var pillController: FloatingPillWindowController!
     private var hoverController: HoverPopoverController!
+    private var hoverCoordinator: HoverPopoverCoordinator!
     private var statusItem: NSStatusItem!
     private var socketServer: SocketServer?
     private var sessionWatcher: SessionFileWatcher?
     private var wakeObserver: NSObjectProtocol?
     private var cancellables = Set<AnyCancellable>()
-    private var hoveredLight: LightStatus?
-    private var isHoveringHousing = false
 
     private static let launchAgentLabel = "com.justadamoa.agent-status"
     private static var launchAgentURL: URL {
@@ -97,14 +96,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hoverController = HoverPopoverController(
             onSelectEvent: { [weak self] event in
                 guard let self else { return }
+                self.hoverCoordinator.dismissImmediately()
                 let target = self.store.clickEvent(event)
                 AppFocuser.focus(target)
             },
-            onSelectWorkingSession: { session in
+            onSelectWorkingSession: { [weak self] session in
+                self?.hoverCoordinator.dismissImmediately()
                 AppFocuser.focus(session.focus)
             },
             onDismissWorkingSession: { [weak self] session in
+                self?.hoverCoordinator.dismissImmediately()
                 self?.store.stopWorking(id: session.id)
+            },
+            onHoverCardChanged: { [weak self] hovering in
+                self?.hoverCoordinator.hoverCard(hovering)
+            }
+        )
+
+        hoverCoordinator = HoverPopoverCoordinator(
+            hasWorkingSessions: { [weak self] in
+                guard let self else { return false }
+                return !self.store.sortedWorkingSessions.isEmpty
+            },
+            onShowLight: { [weak self] status, index in
+                guard let self else { return }
+                self.hoverController.show(
+                    for: status,
+                    events: self.store.events(for: status),
+                    relativeTo: self.pillController.panel.frame,
+                    format: self.store.widgetFormat,
+                    lightIndex: index,
+                    theme: self.store.widgetTheme
+                )
+            },
+            onShowWorking: { [weak self] in
+                guard let self else { return }
+                self.hoverController.showWorking(
+                    sessions: self.store.sortedWorkingSessions,
+                    relativeTo: self.pillController.panel.frame,
+                    format: self.store.widgetFormat,
+                    theme: self.store.widgetTheme
+                )
+            },
+            onHide: { [weak self] in
+                self?.hoverController.hide()
             }
         )
 
@@ -112,65 +147,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store: store,
             onClickLight: { [weak self] status in
                 guard let self else { return }
-                self.hoverController.hideImmediately()
+                self.hoverCoordinator.dismissImmediately()
                 if let target = self.store.clickLight(status) {
                     AppFocuser.focus(target)
                 }
             },
             onHoverLight: { [weak self] status, index, hovering in
-                guard let self else { return }
-                if hovering {
-                    self.hoveredLight = status
-                    self.hoverController.show(
-                        for: status,
-                        events: self.store.events(for: status),
-                        relativeTo: self.pillController.panel.frame,
-                        format: self.store.widgetFormat,
-                        lightIndex: index,
-                        theme: self.store.widgetTheme
-                    )
-                } else {
-                    if self.hoveredLight == status {
-                        self.hoveredLight = nil
-                    }
-                    if self.hoveredLight == nil {
-                        if self.isHoveringHousing, !self.store.sortedWorkingSessions.isEmpty {
-                            self.hoverController.showWorking(
-                                sessions: self.store.sortedWorkingSessions,
-                                relativeTo: self.pillController.panel.frame,
-                                format: self.store.widgetFormat,
-                                theme: self.store.widgetTheme
-                            )
-                        } else {
-                            self.hoverController.scheduleHide()
-                        }
-                    }
-                }
+                self?.hoverCoordinator.hoverLight(status, index: index, hovering: hovering)
             },
             onHoverWorking: { [weak self] hovering in
-                guard let self else { return }
-                self.isHoveringHousing = hovering
-                if hovering {
-                    if self.hoveredLight == nil {
-                        let sessions = self.store.sortedWorkingSessions
-                        if !sessions.isEmpty {
-                            self.hoverController.showWorking(
-                                sessions: sessions,
-                                relativeTo: self.pillController.panel.frame,
-                                format: self.store.widgetFormat,
-                                theme: self.store.widgetTheme
-                            )
-                        }
-                    }
-                } else if self.hoveredLight == nil {
-                    self.hoverController.scheduleHide()
-                }
+                self?.hoverCoordinator.hoverHousing(hovering)
             }
         )
 
         pillController = FloatingPillWindowController(rootView: pillView)
         pillController.onDragBegan = { [weak self] in
-            self?.hoverController.hideImmediately()
+            self?.hoverCoordinator.dismissImmediately()
         }
         pillController.show()
 
@@ -185,19 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { [weak self] _, _ in
                 guard let self else { return }
                 self.updateMenuBarIcon()
-                if self.hoverController.isShowingWorking {
-                    let sessions = self.store.sortedWorkingSessions
-                    if sessions.isEmpty {
-                        self.hoverController.hideImmediately()
-                    } else {
-                        self.hoverController.showWorking(
-                            sessions: sessions,
-                            relativeTo: self.pillController.panel.frame,
-                            format: self.store.widgetFormat,
-                            theme: self.store.widgetTheme
-                        )
-                    }
-                }
+                self.hoverCoordinator.workingSessionsDidChange()
             }
             .store(in: &cancellables)
         store.$isAudioMuted
@@ -374,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - NSMenuDelegate
 
     func menuWillOpen(_ menu: NSMenu) {
-        hoverController.hideImmediately()
+        hoverCoordinator.dismissImmediately()
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
