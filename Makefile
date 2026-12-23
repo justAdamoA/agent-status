@@ -7,7 +7,7 @@
 help:
 	@echo "Available targets:"
 	@echo "  make test              Run unit and app tests"
-	@echo "  make test-opencode     Test OpenCode plugin and installer (Node.js 22.18+)"
+	@echo "  make test-opencode     Test OpenCode plugin, installer, and E2E harness (Node.js 22.18+, Python 3)"
 	@echo "  make install-opencode-plugin Install only OpenCode plugin (requires existing CLI)"
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
 	@echo "  make test-agy          Test the Antigravity hook installer (Python 3, temp dirs only)"
@@ -41,6 +41,7 @@ test:
 
 test-opencode:
 	node --test Tests/run-opencode-tests.ts
+	python3 Tests/test_opencode_e2e.py
 
 test-pi:
 	node --test Tests/run-pi-tests.ts

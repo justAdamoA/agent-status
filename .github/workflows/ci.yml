@@ -51,7 +51,7 @@ jobs:
           node-version: "22"
 
       - name: Run OpenCode plugin tests
-        run: node --test Tests/run-opencode-tests.ts
+        run: make test-opencode
 
       - name: Run Pi extension tests
         run: node --test Tests/run-pi-tests.ts
@@ -125,8 +125,9 @@ jobs:
       - name: Install latest OpenCode V2 (opencode)
         if: matrix.agent == 'opencode'
         run: |
-          curl -fsSL https://opencode.ai/install | bash
+          curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          "$HOME/.opencode/bin/opencode" --version
 
       - name: Install latest Pi Coding Agent (pi)
         if: matrix.agent == 'pi'

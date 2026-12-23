@@ -126,7 +126,11 @@ export default Plugin.define({
       if (!controller.signal.aborted && active && !heartbeat) {
         heartbeat = setInterval(() => {
           for (const state of states.values()) {
-            if (state.running && !state.child && !state.pending.size && !state.outcome) schedule(state);
+            if (state.running && !state.child && !state.pending.size && !state.outcome) {
+              // The timer can start before the first CLI delivery finishes; do not skip its first refresh.
+              state.lastWorkingAt = 0;
+              schedule(state);
+            }
           }
         }, 60_000);
         heartbeat.unref();
@@ -150,7 +154,7 @@ export default Plugin.define({
             state.directory = directory;
           }
         }
-        state.child = nonEmpty(info.parentID);
+        state.child = parentOf.has(state.id) || nonEmpty(info.parentID);
         state.running ??= (info.time?.busy ?? 0) > (info.time?.idle ?? 0);
       }
       while (state.dirty && !controller.signal.aborted) {
@@ -267,7 +271,7 @@ export default Plugin.define({
       if (!state) {
         if (!["session.execution.started", "session.step.started", "permission.asked", "form.created"].includes(event.type) && !clearing) return;
         state = {
-          id, directory: ctx.location.directory, child: false, pending: new Map(), clear: false,
+          id, directory: ctx.location.directory, child: parentOf.has(id), pending: new Map(), clear: false,
           revision: 0, seq: -1, dirty: false, lastWorkingAt: 0,
           ready: read((signal) => ctx.session.get({ sessionID: id }, { signal })).then((result) => {
             if (!result?.data && !event.location) throw new Error("Unknown session location");

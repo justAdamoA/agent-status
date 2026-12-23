@@ -3,8 +3,8 @@ description = "Run unit and app tests"
 run = "./scripts/test.sh"
 
 [tasks."test:opencode"]
-description = "Test OpenCode plugin and installer (Node.js 22.18+)"
-run = "node --test Tests/run-opencode-tests.ts"
+description = "Test OpenCode plugin, installer, and E2E harness (Node.js 22.18+, Python 3)"
+run = "make test-opencode"
 
 [tasks."test:pi"]
 description = "Test the Pi extension (Node.js 22.18+)"

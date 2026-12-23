@@ -14,6 +14,10 @@ make coverage       # or: mise run coverage
 # OpenCode plugin and installer tests (Node.js 22.18+; no npm dependencies)
 make test-opencode  # or: mise run test:opencode
 
+# OpenCode live E2E tests (installed OpenCode V2; local mock API, no API keys)
+make e2e-opencode
+make e2e-opencode ARGS="--only subagent_no_early_done"
+
 # Claude Code hook installer tests (Python 3 standard library; temp directories only)
 make test-claude    # or: mise run test:claude
 

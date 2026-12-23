@@ -17,6 +17,7 @@ class OpenAIResponse:
     finish_reason: str = "stop"
     error_message: Optional[str] = None
     hold_seconds: float = 0.0
+    prompt_contains: Optional[str] = None
 
 
 def text_response(text: str, finish_reason: str = "stop") -> OpenAIResponse:
@@ -43,6 +44,8 @@ class MockOpenAIServer:
         self._lock = threading.Lock()
         self._queue: list[OpenAIResponse] = []
         self._counter = 0
+        self._served = 0
+        self._requests: list[dict[str, Any]] = []
         self._server: Optional[http.server.ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
         self.port: int = 0
@@ -54,13 +57,39 @@ class MockOpenAIServer:
     def set_responses(self, responses: list[OpenAIResponse]) -> None:
         with self._lock:
             self._queue = list(responses)
+            self._served = 0
+            self._requests.clear()
 
-    def _pop_response(self) -> tuple[int, OpenAIResponse]:
+    @property
+    def served(self) -> int:
+        with self._lock:
+            return self._served
+
+    @property
+    def requests(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return list(self._requests)
+
+    def wait_served(self, count: int, timeout: float = 10.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.served >= count:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def _pop_response(self, request: Optional[dict[str, Any]] = None) -> tuple[int, OpenAIResponse]:
+        request = request or {}
+        messages = request.get("messages") or request.get("input") or []
+        user_text = json.dumps([m for m in messages if isinstance(m, dict) and m.get("role") == "user"])
         with self._lock:
             self._counter += 1
+            self._served += 1
+            self._requests.append(request)
             idx = self._counter
-            if self._queue:
-                return idx, self._queue.pop(0)
+            for i, spec in enumerate(self._queue):
+                if spec.prompt_contains is None or spec.prompt_contains in user_text:
+                    return idx, self._queue.pop(i)
         return idx, error_response(500, "Mock queue exhausted: unexpected extra request")
 
     def start(self) -> None:
@@ -88,11 +117,16 @@ class MockOpenAIServer:
                 except json.JSONDecodeError:
                     req_json = {}
 
-                if "/responses" in self.path and not req_json.get("tools"):
-                    self._handle_responses(0, req_json.get("model") or parent.model_id, text_response("Mock Session"))
+                # Title and other auxiliary requests must not consume a scripted agent turn.
+                if not req_json.get("tools"):
+                    model = req_json.get("model") or parent.model_id
+                    if "/responses" in self.path:
+                        self._handle_responses(0, model, text_response("Mock Session"))
+                    else:
+                        self._handle_chat_completions(0, model, text_response("Mock Session"), stream=bool(req_json.get("stream", True)))
                     return
 
-                idx, spec = parent._pop_response()
+                idx, spec = parent._pop_response(req_json)
                 if spec.status != 200 or spec.error_message is not None:
                     self.send_response(spec.status)
                     self.send_header("Content-Type", "application/json")

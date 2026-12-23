@@ -252,6 +252,20 @@ test("child completions stay quiet but child blockers remain visible", async () 
   await h.cleanup();
 });
 
+test("known child completions stay quiet when session metadata is missing or unreadable", async () => {
+  for (const options of [{}, { get: async () => { throw new Error("Read failed"); } }]) {
+    const h = await harness(options);
+    await h.emit("session.execution.started");
+    await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+    await h.emit("session.execution.started", { sessionID: "c1" });
+    await h.finish("Child finished.", "c1");
+    assert.deepEqual(actions(), ["working start"], "child never emits Working or Done without metadata");
+    await h.finish("Root finished.");
+    assert.deepEqual(actions(), ["working start", "set done"]);
+    await h.cleanup();
+  }
+});
+
 const subagentGet = async ({ sessionID }: any) => ({ data: { location: { directory }, parentID: sessionID === "c1" ? "s1" : undefined, time: { busy: 1 } } });
 
 test("parent Done waits for a running subagent, then fires once (captured OpenCode 2.5.1 sequence)", async () => {
@@ -443,6 +457,22 @@ test("a subagent blocker uses the root session's terminal", async () => {
   await h.emit("permission.asked", { sessionID: "c1", id: "p1", action: "bash" });
   assert.equal(actions().at(-1), "set approval");
   assert.equal(calls.at(-1)?.options.env.TMUX_PANE, "%4");
+  await h.cleanup();
+});
+
+test("first heartbeat refreshes even when initial CLI delivery finishes after the timer starts", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 100_000 });
+  const h = await harness();
+  delayedDelivery = () => {};
+  await h.emit("session.execution.started");
+  t.mock.timers.tick(250);
+  const complete = delayedDelivery;
+  delayedDelivery = undefined;
+  complete?.();
+  await tick();
+  t.mock.timers.tick(59_750);
+  await tick();
+  assert.deepEqual(actions(), ["working start", "working start"]);
   await h.cleanup();
 });
 
