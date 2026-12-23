@@ -264,7 +264,7 @@ class PtySession:
         return self._proc.wait(timeout=timeout)
 
     def close(self) -> None:
-        self._stop.set()
+        # Keep draining the PTY until the child is gone: a TUI that blocks writing its exit output ignores SIGTERM.
         if self._proc is not None and self._proc.poll() is None:
             try:
                 os.killpg(os.getpgid(self._proc.pid), signal.SIGTERM)
@@ -281,6 +281,7 @@ class PtySession:
                     self._proc.wait(timeout=2.0)
                 except subprocess.TimeoutExpired:
                     pass
+        self._stop.set()
         if self._reader is not None:
             self._reader.join(timeout=1.0)
         if self._master_fd is not None:
