@@ -4,6 +4,7 @@
 import http.server
 import json
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -42,6 +43,7 @@ class MockGeminiServer:
     def __init__(self):
         self._lock = threading.Lock()
         self._queue: list[ScriptedResponse] = []
+        self._counter = 0
         self._server: Optional[http.server.ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
         self.port: int = 0
@@ -53,9 +55,24 @@ class MockGeminiServer:
     def set_responses(self, responses: list[ScriptedResponse]) -> None:
         with self._lock:
             self._queue = list(responses)
+            self._counter = 0
+
+    @property
+    def served(self) -> int:
+        with self._lock:
+            return self._counter
+
+    def wait_served(self, count: int, timeout: float = 10.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.served >= count:
+                return True
+            time.sleep(0.05)
+        return False
 
     def _pop_response(self) -> ScriptedResponse:
         with self._lock:
+            self._counter += 1
             if self._queue:
                 return self._queue.pop(0)
         return error_response(500, "Mock queue exhausted: unexpected extra request")
