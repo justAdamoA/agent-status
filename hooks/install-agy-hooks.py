@@ -17,7 +17,7 @@ def install(cli: str) -> int:
         ],
         "PreToolUse": [
             {
-                "matcher": "ask_question|run_command|write_file|edit_file",
+                "matcher": "ask_question|run_command|read_file|write_file|edit_file",
                 "hooks": [
                     {"type": "command", "command": f"{cli} hook agy", "timeout": 5}
                 ],
@@ -25,7 +25,7 @@ def install(cli: str) -> int:
         ],
         "PostToolUse": [
             {
-                "matcher": "ask_question|run_command|write_file|edit_file",
+                "matcher": "ask_question|run_command|read_file|write_file|edit_file",
                 "hooks": [
                     {"type": "command", "command": f"{cli} hook agy", "timeout": 5}
                 ],

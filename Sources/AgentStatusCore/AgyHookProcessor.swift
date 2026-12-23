@@ -203,18 +203,46 @@ public enum AgyHookProcessor {
             return (summary, 30.0)
         }
 
-        // File writes/edits requesting artifact feedback or targeting outside workspace
-        guard tool == "write_file" || tool == "edit_file" else { return nil }
-        if let meta = args["ArtifactMetadata"] as? [String: Any], meta["RequestFeedback"] as? Bool == true {
+        // File reads/writes/edits requesting artifact feedback, targeting outside workspace, or accessing protected paths
+        guard tool == "read_file" || tool == "write_file" || tool == "edit_file" else { return nil }
+        if tool == "write_file" || tool == "edit_file",
+            let meta = args["ArtifactMetadata"] as? [String: Any],
+            meta["RequestFeedback"] as? Bool == true
+        {
             return ("Plan / artifact needs review", nil)
         }
-        if let path = args["Path"] as? String,
-            isOutsideAllowedPaths(
-                path: path, workspaces: input.workspacePaths, artifactDir: input.artifactDirectoryPath)
+        guard let path = args["Path"] as? String else { return nil }
+        if isOutsideAllowedPaths(
+            path: path, workspaces: input.workspacePaths, artifactDir: input.artifactDirectoryPath)
         {
-            return ("Edit outside workspace: \(URL(fileURLWithPath: path).lastPathComponent)", 2.0)
+            let name = URL(fileURLWithPath: path).lastPathComponent
+            let prefix = tool == "read_file" ? "Read outside workspace" : "Edit outside workspace"
+            return ("\(prefix): \(name)", 2.0)
+        }
+        if let protectedName = protectedPathDisplayName(path: path) {
+            let prefix = tool == "read_file" ? "File access" : "Edit protected file"
+            return ("\(prefix): \(protectedName)", 2.0)
         }
         return nil
+    }
+
+    private static func protectedPathDisplayName(path: String) -> String? {
+        let components = URL(fileURLWithPath: path).standardized.pathComponents
+        if let gitIndex = components.firstIndex(of: ".git") {
+            return components[gitIndex...].joined(separator: "/")
+        }
+        guard let last = components.last else { return nil }
+        let lower = last.lowercased()
+        if lower == ".env" || (lower.hasPrefix(".env.") && !isSafeEnvTemplate(lower)) {
+            return last
+        }
+        return nil
+    }
+
+    private static func isSafeEnvTemplate(_ lowerFilename: String) -> Bool {
+        lowerFilename.hasSuffix(".example")
+            || lowerFilename.hasSuffix(".sample")
+            || lowerFilename.hasSuffix(".template")
     }
 
     private static func isOutsideAllowedPaths(path: String, workspaces: [String], artifactDir: String?) -> Bool {

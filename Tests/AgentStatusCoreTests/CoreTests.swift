@@ -234,6 +234,50 @@ struct CoreTests {
         #expect(fbReq?.delaySeconds == nil)
     }
 
+    @Test("read_file and edit_file on protected or outside-workspace paths set debounced approval")
+    func readFileAndProtectedPathApproval() throws {
+        let normalRead = try encodeJSON([
+            "hookEventName": "PreToolUse",
+            "conversationId": "conv-9b",
+            "workspacePaths": ["/Users/me/app"],
+            "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/README.md"]],
+        ])
+        #expect(AgyHookProcessor.process(payloadData: normalRead, env: sampleEnv) == nil)
+
+        let gitRead = try encodeJSON([
+            "hookEventName": "PreToolUse",
+            "conversationId": "conv-9b",
+            "workspacePaths": ["/Users/me/app"],
+            "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/.git/config"]],
+        ])
+        let gitReq = AgyHookProcessor.process(payloadData: gitRead, env: sampleEnv)
+        #expect(gitReq?.action == .set)
+        #expect(gitReq?.status == .approval)
+        #expect(gitReq?.detail == "File access: .git/config")
+        #expect(gitReq?.delaySeconds == 2.0)
+
+        let gitPost = try encodeJSON([
+            "hookEventName": "PostToolUse",
+            "conversationId": "conv-9b",
+            "workspacePaths": ["/Users/me/app"],
+            "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/.git/config"]],
+        ])
+        let gitPostReq = AgyHookProcessor.process(payloadData: gitPost, env: sampleEnv)
+        #expect(gitPostReq?.action == .clear)
+        #expect(gitPostReq?.status == .approval)
+
+        let outsideRead = try encodeJSON([
+            "hookEventName": "PreToolUse",
+            "conversationId": "conv-9b",
+            "workspacePaths": ["/Users/me/app"],
+            "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/.gitconfig"]],
+        ])
+        let outReq = AgyHookProcessor.process(payloadData: outsideRead, env: sampleEnv)
+        #expect(outReq?.status == .approval)
+        #expect(outReq?.detail == "Read outside workspace: .gitconfig")
+        #expect(outReq?.delaySeconds == 2.0)
+    }
+
     @Test("PreInvocation starts and refreshes working state")
     func preInvocationWorking() throws {
         let turnStart = try encodeJSON([

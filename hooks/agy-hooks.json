@@ -9,7 +9,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "ask_question|run_command|write_file|edit_file",
+        "matcher": "ask_question|run_command|read_file|write_file|edit_file",
         "hooks": [
           {
             "type": "command",
@@ -21,7 +21,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "ask_question|run_command|write_file|edit_file",
+        "matcher": "ask_question|run_command|read_file|write_file|edit_file",
         "hooks": [
           {
             "type": "command",

@@ -223,6 +223,77 @@ do {
     let fbReq = AgyHookProcessor.process(payloadData: feedbackData, env: sampleEnv)
     assertEqual(fbReq?.status, .approval, "artifact feedback approval")
     assertNil(fbReq?.delaySeconds, "artifact feedback is immediate")
+
+    // 9b. read_file / edit_file on protected workspace paths (.git/, .env*) and outside workspace
+    let normalRead = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/README.md"]],
+    ])
+    assertNil(AgyHookProcessor.process(payloadData: normalRead, env: sampleEnv), "normal workspace read_file ignored")
+
+    let envExampleRead = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/.env.example"]],
+    ])
+    assertNil(AgyHookProcessor.process(payloadData: envExampleRead, env: sampleEnv), ".env.example read_file ignored")
+
+    let gitConfigRead = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/.git/config"]],
+    ])
+    let gitReadReq = AgyHookProcessor.process(payloadData: gitConfigRead, env: sampleEnv)
+    assertEqual(gitReadReq?.status, .approval, ".git/config read_file approval")
+    assertEqual(gitReadReq?.detail, "File access: .git/config", ".git/config read_file detail")
+    assertEqual(gitReadReq?.delaySeconds, 2.0, ".git/config read_file debounced 2s")
+
+    let gitConfigPost = encodeJSON([
+        "hookEventName": "PostToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/.git/config"]],
+    ])
+    let gitPostReq = AgyHookProcessor.process(payloadData: gitConfigPost, env: sampleEnv)
+    assertEqual(gitPostReq?.action, .clear, ".git/config read_file post clear")
+    assertEqual(gitPostReq?.status, .approval, ".git/config read_file post status")
+
+    let outsideRead = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/.gitconfig"]],
+    ])
+    let outReadReq = AgyHookProcessor.process(payloadData: outsideRead, env: sampleEnv)
+    assertEqual(outReadReq?.status, .approval, "outside read_file approval")
+    assertEqual(outReadReq?.detail, "Read outside workspace: .gitconfig", "outside read_file detail")
+    assertEqual(outReadReq?.delaySeconds, 2.0, "outside read_file debounced 2s")
+
+    let envRead = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "read_file", "args": ["Path": "/Users/me/app/.env.local"]],
+    ])
+    let envReadReq = AgyHookProcessor.process(payloadData: envRead, env: sampleEnv)
+    assertEqual(envReadReq?.status, .approval, ".env.local read_file approval")
+    assertEqual(envReadReq?.detail, "File access: .env.local", ".env.local read_file detail")
+    assertEqual(envReadReq?.delaySeconds, 2.0, ".env.local read_file debounced 2s")
+
+    let gitEdit = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9b",
+        "workspacePaths": ["/Users/me/app"],
+        "toolCall": ["name": "edit_file", "args": ["Path": "/Users/me/app/.git/config"]],
+    ])
+    let gitEditReq = AgyHookProcessor.process(payloadData: gitEdit, env: sampleEnv)
+    assertEqual(gitEditReq?.status, .approval, ".git/config edit_file approval")
+    assertEqual(gitEditReq?.detail, "Edit protected file: .git/config", ".git/config edit_file detail")
+    assertEqual(gitEditReq?.delaySeconds, 2.0, ".git/config edit_file debounced 2s")
 }
 
 // 10. PreInvocation starts/refreshes working state
