@@ -113,8 +113,10 @@ jobs:
       - name: Install latest Claude Code (claude)
         if: matrix.agent == 'claude'
         run: |
-          curl -fsSL https://claude.ai/install.sh | bash
+          # Explicit `latest` channel: the default install channel may differ (`stable` currently lags by days).
+          curl -fsSL https://claude.ai/install.sh | bash -s latest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/claude" --version
 
       - name: Install latest OpenAI Codex CLI (codex)
         if: matrix.agent == 'codex'

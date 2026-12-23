@@ -55,8 +55,24 @@ class MockAnthropicServer:
         return f"http://127.0.0.1:{self.port}"
 
     def set_responses(self, responses: list[AnthropicResponse]) -> None:
+        """Script the next scripted turns; also resets `served` so counts are per scenario."""
         with self._lock:
             self._queue = list(responses)
+            self._counter = 0
+
+    @property
+    def served(self) -> int:
+        """Number of scripted (tool-bearing) turns requested so far; auxiliary requests are not counted."""
+        with self._lock:
+            return self._counter
+
+    def wait_served(self, count: int, timeout: float = 10.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.served >= count:
+                return True
+            time.sleep(0.05)
+        return False
 
     def _pop_response(self) -> tuple[int, AnthropicResponse]:
         with self._lock:
