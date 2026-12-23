@@ -1,4 +1,4 @@
-.PHONY: help test coverage build install install-no-hooks install-all-hooks uninstall uninstall-purge format lint ci clean
+.PHONY: help test coverage build install install-no-hooks install-all-hooks uninstall uninstall-purge format lint lint-shell ci check-all all-in clean
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
 .PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
 .PHONY: test-codex install-codex-hooks remove-codex-hooks
@@ -33,7 +33,10 @@ help:
 	@echo "  make uninstall-purge   Uninstall everything and delete saved preferences"
 	@echo "  make format            Format Swift files in place (swift format)"
 	@echo "  make lint              Check Swift formatting and style strictly"
+	@echo "  make lint-shell        Lint shell scripts with ShellCheck"
 	@echo "  make ci                Run lint, coverage, and build (matches CI)"
+	@echo "  make check-all         Run all lints, unit/hook/plugin tests, build, and E2E suites (alias: all-in)"
+	@echo "  make all-in            Alias for check-all"
 	@echo "  make clean             Remove build artifacts (.build, .build-swiftc, dist)"
 
 test:
@@ -117,7 +120,15 @@ format:
 lint:
 	swift format lint --strict --configuration .swift-format -r Sources Tests
 
+lint-shell:
+	@command -v shellcheck >/dev/null || { echo "shellcheck not found (install via: brew install shellcheck)" >&2; exit 1; }
+	shellcheck install.sh scripts/*.sh
+
 ci: lint coverage build
+
+check-all: lint lint-shell coverage test-opencode test-pi test-agy test-claude test-codex build e2e
+
+all-in: check-all
 
 clean:
 	rm -rf .build .build-swiftc dist

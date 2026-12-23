@@ -106,9 +106,18 @@ run = "swift format --in-place --configuration .swift-format -r Sources Tests"
 description = "Check Swift formatting and style strictly"
 run = "swift format lint --strict --configuration .swift-format -r Sources Tests"
 
+[tasks."lint:shell"]
+description = "Lint shell scripts with ShellCheck"
+run = "make lint-shell"
+
 [tasks.ci]
 description = "Run lint, coverage, and build (matches CI)"
 depends = ["lint", "coverage", "build"]
+
+[tasks.check-all]
+alias = "all-in"
+description = "Run all lints, unit/hook/plugin tests, build, and E2E suites"
+run = "make check-all"
 
 [tasks.clean]
 description = "Remove build artifacts (.build, .build-swiftc, dist)"
