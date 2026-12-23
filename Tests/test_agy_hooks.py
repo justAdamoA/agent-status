@@ -17,7 +17,7 @@ INSTALLER = ROOT / "hooks" / "install-agy-hooks.py"
 TEMPLATE = ROOT / "hooks" / "agy-hooks.json"
 
 EXPECTED_EVENTS = {"PreInvocation", "PreToolUse", "PostToolUse", "Stop"}
-EXPECTED_MATCHER = "ask_question|run_command|write_file|edit_file"
+EXPECTED_MATCHER = "ask_question|run_command|read_file|write_file|edit_file"
 
 OTHER_HOOK = {
     "lint-checker": {
