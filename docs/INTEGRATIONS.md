@@ -8,11 +8,11 @@ All integrations are strictly **fail-open** — a missing CLI, stopped `AgentSta
 
 | Agent | Last Verified | Date | Notes |
 | --- | --- | --- | --- |
-| [Antigravity (`agy`)](#antigravity-agy) | `1.6.1` | 2026-12-20 | Hook contract & changelog checked on `1.6.1`; live capture on `1.5.32` |
-| [Claude Code](#claude-code) | `2.1.353` | 2026-12-20 | Hook contract & changelog checked on `2.1.353`; live smoke test on `2.1.347`; `Interrupt` hook requires `2.1.335+` |
-| [OpenAI Codex CLI](#openai-codex-cli) | `0.179.0` | 2026-12-20 | Hook contract & changelog checked; core and native IPC tests passed; last live smoke test on `0.178.0` (`--no-daemon`) |
-| [OpenCode V2](#opencode-v2) | `2.6.6` | 2026-12-20 | Event contract & changelog checked on `2.6.6`; 32 plugin tests passed; live capture on `2.5.1` |
-| [Pi Coding Agent](#pi-coding-agent) | `1.10.0` | 2026-12-17 | Native TypeScript extension |
+| [Antigravity (`agy`)](#antigravity-agy) | `1.6.3` | 2026-12-23 | Hook contract & changelog checked on `1.6.3`; live capture on `1.5.32` |
+| [Claude Code](#claude-code) | `2.1.357` | 2026-12-23 | Changelog checked through `2.1.357` (no hook or payload changes); 15 live E2E scenarios (`make e2e-claude`) passed; `Interrupt` hook requires `2.1.335+` |
+| [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-23 | Hook contract & changelog checked; 8 live E2E scenarios through the native coordinator/store passed (`make e2e-codex`); last GUI smoke test on `0.178.0` (`--no-daemon`) |
+| [OpenCode V2](#opencode-v2) | `2.6.7` | 2026-12-23 | Changelog checked on `2.6.7`; 35 plugin tests, 15 E2E harness tests, and 18 live E2E scenarios (`make e2e-opencode`) passed; original event capture on `2.5.1` |
+| [Pi Coding Agent](#pi-coding-agent) | `1.11.0` | 2026-12-23 | Changelog checked on `1.11.0` (no extension-event changes); 13 extension tests and 13 live E2E scenarios (`make e2e-pi`) passed; live capture on `1.10.0` |
 
 ---
 
@@ -25,7 +25,7 @@ Wired into `~/.gemini/config/hooks.json` (see [hooks/agy-hooks.json](../hooks/ag
 | 🟢 **Done** | `Stop` with normal completion (`NO_TOOL_CALL`, etc.) once `fullyIdle` is not `false` |
 | 🔴 **Failed** | `Stop` with `ERROR`, `MAX_INVOCATIONS`, `MAX_TOKEN_BUDGET_EXCEEDED`, or non-empty error |
 | 🔵 **Question** | `PreToolUse` on `ask_question`, or `Stop` (`fullyIdle` not `false`) where the assistant's final line ends with `?` |
-| 🟡 **Approval** | `PreToolUse` on `run_command` with `BypassSandbox: true` *(10s debounce)* or edits outside workspace *(2s debounce)* so fast Always-Allowed calls cancel silently, or artifacts with `RequestFeedback: true` *(immediate)* |
+| 🟡 **Approval** | `PreToolUse` on `run_command` with `BypassSandbox: true` *(30s debounce)*, or file reads/edits outside workspace or on protected paths like `.git/` and `.env*` *(2s debounce)* so fast Always-Allowed calls cancel silently, or artifacts with `RequestFeedback: true` *(immediate)* |
 | 🟠 **Working border** | `PreInvocation` (tracks active sessions by `conversationId`; stays active while background tasks or subagents run, clears on final `Stop`, `ask_question`, or approval) |
 | *(Auto-clear)* | `PreInvocation` (clears old light for that conversation), `PostToolUse` on `ask_question`/approval tools, or `Stop` (`USER_CANCELED`) |
 
@@ -71,6 +71,8 @@ Local interactive Codex CLI and terminal Codex TUI integration, developed agains
 
 A Codex-only coordinator combines hook metadata with a read-only watcher of the registered root transcript. `Stop` supplies final text; it does not fire a second completion alert. Commentary and final-answer messages cannot finish a turn by themselves.
 
+**Local verification:** `make e2e-codex` builds a headless test server from the real app sources and runs the installed Codex against a local mock API, with no API key required. Each scenario has its own temporary home, workspace, and terminal session. It checks actual lights, Working, root rollout completion, and completion-callback counts, including terminal API failure and recovery after a retry. Use `ARGS="--only done"` to select a scenario; full terminal, rollout, IPC, and state artifacts are saved under `.build-swiftc/e2e/artifacts/`. `make test-codex` checks the installer and harness without Codex. These tests do not exercise window rendering, sounds, notification banners, or AppleScript focus.
+
 Manage Codex hooks independently without rebuilding/restarting the app:
 
 ```bash
@@ -96,7 +98,7 @@ Auto-discovered local server plugin installed to `~/.config/opencode/plugins/age
 | 🔴 **Failed** | `session.execution.failed` (retries and individual tool errors are not terminal failures) |
 | *(Auto-clear)* | Work resumes, input resolves, or the session is interrupted, deleted, archived, or moved |
 
-All commands use an explicit `opencode:<session ID>` so multiple sessions remain independent. Pending permissions/forms keep their attention light until resolved. Internal child sessions show input blockers without ringing for routine completion.
+All commands use an explicit `opencode:<session ID>` so multiple sessions remain independent. Working refreshes every 60 seconds during long runs. Pending permissions/forms keep their attention light until resolved. Internal child sessions show input blockers without ringing for routine completion, even when their session metadata is temporarily unavailable.
 
 **Click-to-focus:** OpenCode's shared background server has no terminal environment, so a lightweight TUI companion (`tui.ts`, installed beside `index.ts` and `rpc.ts`) binds each TUI session's `TERM_PROGRAM`, `__CFBundleIdentifier`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, and `TMUX_PANE` to the server plugin (covering the session and its subagents). Sessions never opened in a TUI (desktop app, `opencode run`) remain unfocusable rather than jumping to an unrelated terminal.
 
@@ -106,7 +108,7 @@ All commands use an explicit `opencode:<session ID>` so multiple sessions remain
 
 ## Pi Coding Agent
 
-Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](../hooks/pi/agent-status.ts)). Pi runs the extension inside its own process, so the terminal focus environment (`TERM_PROGRAM`, `ITERM_SESSION_ID`, `TMUX_PANE`) reaches the CLI directly. Verified against Pi 1.10.0:
+Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](../hooks/pi/agent-status.ts)). Pi runs the extension inside its own process, so the terminal focus environment (`TERM_PROGRAM`, `ITERM_SESSION_ID`, `TMUX_PANE`) reaches the CLI directly. Verified against Pi 1.11.0 (event capture from 1.10.0):
 
 | Light | Pi Extension Event |
 | --- | --- |
@@ -116,6 +118,6 @@ Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-
 | 🔴 **Failed** | `agent_settled` when the last reply is an `error` (API/auth/connection after Pi's retries) or was cut off by the output-token limit (`length`) |
 | *(Auto-clear)* | Esc / abort, `/quit`, `/new`, `/resume`, `/reload`, Ctrl+C, closing the terminal |
 
-`agent_end` fires once per retry attempt, so only `agent_settled` (Pi's "nothing more will run" signal) sets Done, Question, or Failed. Only interactive sessions report: `pi -p`, JSON, and RPC runs are ignored.
+`agent_end` fires once per retry attempt, so only `agent_settled` (Pi's "nothing more will run" signal) sets Done, Question, or Failed. Only interactive sessions report: `pi -p`, JSON, and RPC runs are ignored. Install Pi from `@earendil-works/pi-coding-agent`: the deprecated `@mariozechner/pi-coding-agent` stops at 0.73.1, which has no `agent_settled`, so no final light would ever show.
 
 **Limits:** Default Pi never asks for approval and has no built-in question UI, so 🟡 Approval does not apply, and 🔵 Question is a best-effort text check on the final reply (a question mark near the end, or phrases like "tell me which…"). A reply ending with a rhetorical question can show 🔵, and unusual phrasing can show 🟢. Cancelling an automatic retry with Esc shows 🔴 because Pi reports it like the underlying failure. A hard kill skips cleanup until `Auto-Expire`. `tmux`, nested/sub-agent Pi, and third-party approval/question packages are untested.
