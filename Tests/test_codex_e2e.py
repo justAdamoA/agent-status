@@ -8,7 +8,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
@@ -84,6 +86,96 @@ class AssertionTests(unittest.TestCase):
                 ctx.identity()
             request["response"]["working"] = [{"id": "root"}]
             self.assertEqual(ctx.identity()[:2], ("root", "turn"))
+
+    def test_structured_question_requires_exact_attention_then_completion(self):
+        question, done = final_event("question"), final_event()
+        state = {"active": {"done": [done]}, "working": []}
+        suite.assert_final(state, [question, done], "root", "workspace", "done", "Finished.", attention=("question",))
+        for notifications in ([done], [question, question, done], [question, final_event("failed"), done]):
+            with self.subTest(notifications=notifications), self.assertRaises(AssertionError):
+                suite.assert_final(state, notifications, "root", "workspace", "done", "Finished.", attention=("question",))
+
+    def test_question_pause_rejects_approval_flash_wrong_identity_and_working(self):
+        question = final_event("question")
+        suite.assert_attention({"active": {"question": [question]}}, "root", "workspace", "question", "Finished.")
+        for state in ({"active": {}}, {"active": {"approval": [final_event("approval")]}},
+                      {"active": {"question": [final_event("question", session="child")]}},
+                      {"active": {"question": [question]}, "working": [{"id": "root"}]}):
+            with self.subTest(state=state), self.assertRaises(AssertionError):
+                suite.assert_attention(state, "root", "workspace", "question", "Finished.")
+
+    def test_cancel_rejects_late_completion_even_after_another_clear(self):
+        cleared = {"active": {}, "working": []}
+        approval = final_event("approval")
+        suite.assert_quiet(cleared, [approval], before=("approval",))
+        for notifications in ([approval, final_event()], [approval, final_event("failed")],
+                              [approval, final_event("question")], [approval, approval]):
+            with self.subTest(notifications=notifications), self.assertRaises(AssertionError):
+                suite.assert_quiet(cleared, notifications, before=("approval",))
+        with self.assertRaises(AssertionError):
+            suite.assert_quiet({"working": [{"id": "root"}]}, [])
+
+    def test_same_turn_clarification_preserves_root_identity(self):
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            start, follow_up = hook(), hook()
+            path = str(directory / "home/.codex/rollout.jsonl")
+            for event in (start, follow_up):
+                event["request"]["codexEvent"]["transcriptPath"] = path
+            start["response"] = {"active": {}, "working": [{"id": "root"}]}
+            follow_up["response"] = {"active": {"question": [final_event("question")]}, "working": []}
+            ctx = suite.Ctx(directory, "codex", Path("/unused"), SimpleNamespace(events=[start, follow_up]), None)
+            self.assertEqual(ctx.identity()[:2], ("root", "turn"))
+            follow_up["request"]["codexEvent"]["turnId"] = "different-turn"
+            with self.assertRaises(AssertionError):
+                ctx.identity()
+
+
+class MockTests(unittest.TestCase):
+    def request(self, mock):
+        return urllib.request.Request(mock.base_url + "/responses", data=json.dumps({
+            "model": suite.MODEL, "tools": [{"type": "function", "name": "test"}],
+            "input": [{"role": "user", "content": "Test gate"}],
+        }).encode(), headers={"Content-Type": "application/json"})
+
+    def test_response_finishes_only_after_driver_releases_it(self):
+        gate, started, completed = threading.Event(), threading.Event(), threading.Event()
+        failures = []
+        with suite.MockOpenAIServer(suite.MODEL) as mock:
+            mock.set_responses([suite.OpenAIResponse(text="Gated reply", hold_seconds=3, release=gate)])
+
+            def read():
+                try:
+                    with urllib.request.urlopen(self.request(mock), timeout=4) as response:
+                        for line in response:
+                            if b'"type": "response.output_text.delta"' in line:
+                                started.set()
+                            if b'"type": "response.completed"' in line:
+                                completed.set()
+                except Exception as exc:
+                    failures.append(exc)
+
+            reader = threading.Thread(target=read, daemon=True)
+            reader.start()
+            try:
+                self.assertTrue(started.wait(2), "gated response never started")
+                self.assertFalse(completed.is_set(), "mock completed before input was submitted")
+            finally:
+                gate.set()
+                reader.join(timeout=4)
+            self.assertFalse(reader.is_alive())
+            self.assertEqual(failures, [])
+            self.assertTrue(completed.is_set())
+
+    def test_unreleased_gate_times_out_without_inventing_completion(self):
+        with suite.MockOpenAIServer(suite.MODEL) as mock:
+            mock.set_responses([suite.OpenAIResponse(text="Unreleased", hold_seconds=0.1, release=threading.Event())])
+            with urllib.request.urlopen(self.request(mock), timeout=2) as response:
+                output = response.read()
+            self.assertIn(b"response.output_text.delta", output)
+            self.assertNotIn(b'"type": "response.completed"', output)
 
 
 class RunnerTests(unittest.TestCase):

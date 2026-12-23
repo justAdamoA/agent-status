@@ -19,6 +19,7 @@ class OpenAIResponse:
     hold_seconds: float = 0.0
     prompt_contains: Optional[str] = None
     commentary: Optional[str] = None
+    release: Optional[threading.Event] = None
 
 
 def text_response(text: str, finish_reason: str = "stop") -> OpenAIResponse:
@@ -148,18 +149,20 @@ class MockOpenAIServer:
                 else:
                     self._handle_chat_completions(idx, model, spec, stream=bool(req_json.get("stream", True)))
 
-            def _wait_hold(self, seconds: float) -> bool:
-                if seconds <= 0:
+            def _wait_hold(self, seconds: float, release: Optional[threading.Event] = None) -> bool:
+                if seconds <= 0 and release is None:
                     return True
-                deadline = time.monotonic() + seconds
+                deadline = time.monotonic() + (seconds if seconds > 0 else 15.0)
                 while time.monotonic() < deadline:
+                    if release is not None and release.is_set():
+                        return True
                     time.sleep(0.1)
                     try:
                         self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
                     except OSError:
                         return False
-                return True
+                return release is None or release.is_set()
 
             def _emit_sse(self, data: str, event: Optional[str] = None) -> bool:
                 try:
@@ -268,7 +271,7 @@ class MockOpenAIServer:
                     return
 
                 if spec.tool_call is not None:
-                    if not self._wait_hold(spec.hold_seconds):
+                    if not self._wait_hold(spec.hold_seconds, spec.release):
                         return
                     output = []
                     output_index = 0
@@ -345,7 +348,7 @@ class MockOpenAIServer:
                         json.dumps({"type": "response.output_text.delta", "item_id": item_id, "output_index": 0, "content_index": 0, "delta": text}),
                         event="response.output_text.delta",
                     )
-                    if not self._wait_hold(spec.hold_seconds):
+                    if not self._wait_hold(spec.hold_seconds, spec.release):
                         return
                     self._emit_sse(
                         json.dumps({"type": "response.output_text.done", "item_id": item_id, "output_index": 0, "content_index": 0, "text": text}),

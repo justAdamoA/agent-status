@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ from common import REPO_ROOT, PtySession, ScenarioResult, clean_env, detect_vers
 from mock_openai import MockOpenAIServer, OpenAIResponse, error_response, slow_text_response, text_response, tool_call_response
 from native_status import NativeStatusServer
 
-MODEL = "gpt-5-mini"
+MODEL = "agent-status-e2e"
 STATUS_SERVER = REPO_ROOT / ".build-swiftc" / "e2e" / "agent-status-e2e-server"
 FINAL_STATUSES = {"done", "question", "failed"}
 
@@ -37,6 +38,10 @@ def codex_event_name(request: dict[str, Any]) -> str:
 
 def lights(state: dict[str, Any]) -> list[dict[str, Any]]:
     return [event for events in state.get("active", {}).values() for event in events]
+
+
+def rollout_records(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_bytes().splitlines(keepends=True) if line.endswith(b"\n")]
 
 
 def assert_identity(events: list[dict[str, Any]], session_id: str, turn_id: str, project: str) -> None:
@@ -53,7 +58,7 @@ def assert_identity(events: list[dict[str, Any]], session_id: str, turn_id: str,
 
 def assert_final(
     state: dict[str, Any], notifications: list[dict[str, Any]],
-    session_id: str, project: str, status: str, detail: str,
+    session_id: str, project: str, status: str, detail: str, *, attention: tuple[str, ...] = (),
 ) -> None:
     active = lights(state)
     assert len(active) == 1, f"expected exactly one {status} light, got {active}"
@@ -64,8 +69,23 @@ def assert_final(
     assert detail in (event.get("detail") or ""), f"wrong final detail: {event}"
     assert not state.get("working"), f"Working remained active: {state['working']}"
     finals = [event for event in notifications if event.get("status") in FINAL_STATUSES]
-    assert len(finals) == 1, f"early/duplicate/wrong completion notifications: {finals}"
-    assert finals[0].get("status") == status and finals[0].get("conversationId") == session_id, finals
+    assert [e.get("status") for e in finals] == [*attention, status], f"early/duplicate/wrong completion notifications: {finals}"
+    assert all(e.get("conversationId") == session_id for e in finals), f"foreign completion notification: {finals}"
+
+
+def assert_attention(state: dict[str, Any], session_id: str, project: str, status: str, detail: str) -> None:
+    active = lights(state)
+    assert len(active) == 1 and active[0].get("status") == status, f"expected one {status} light: {state}"
+    event = active[0]
+    assert event.get("conversationId") == session_id, f"foreign attention light: {event}"
+    assert event.get("agent") == "codex" and event.get("project") == project, f"wrong attention metadata: {event}"
+    assert detail in (event.get("detail") or ""), f"wrong attention detail: {event}"
+    assert not state.get("working"), f"Working remained active during {status}: {state}"
+
+
+def assert_quiet(state: dict[str, Any], notifications: list[dict[str, Any]], *, before: tuple[str, ...] = ()) -> None:
+    assert not lights(state) and not state.get("working"), f"cancelled session restarted: {state}"
+    assert [e.get("status") for e in notifications] == list(before), f"unexpected notifications after cancellation: {notifications}"
 
 
 def assert_headless(proc: subprocess.CompletedProcess, served: int, events: list[dict[str, Any]]) -> None:
@@ -115,8 +135,13 @@ class Ctx:
             raise RuntimeError(f"Codex hook installer failed: {result.stdout}{result.stderr}")
 
     def configure(self, stream_retries: int = 0) -> None:
+        # Real Codex gates async questions on model metadata. Keep that capability explicit,
+        # using the public ModelInfo schema instead of depending on a changing real-model catalog.
+        catalog = self.codex_home / "e2e-model.json"
+        shutil.copyfile(REPO_ROOT / "Tests" / "Fixtures" / "codex-e2e-model.json", catalog)
         (self.codex_home / "config.toml").write_text(
             f'model = "{MODEL}"\nmodel_provider = "mock"\napprovals_reviewer = "user"\n'
+            f'model_catalog_json = {json.dumps(str(catalog))}\n'
             f'[model_providers.mock]\nname = "Mock"\nbase_url = "{self.mock.base_url}"\n'
             f'env_key = "OPENAI_API_KEY"\nwire_api = "responses"\nrequest_max_retries = 0\n'
             f'stream_max_retries = {stream_retries}\n', encoding="utf-8",
@@ -130,7 +155,9 @@ class Ctx:
             cwd=self.workspace, env=self.env,
         ) as pty:
             try:
-                if not pty.wait_for_output("›", timeout=15):
+                # The prompt glyph appears during loading; the configured model footer does not.
+                # SessionStart can be deferred until the first prompt, so it is not a readiness signal.
+                if not pty.wait_for_output("AgentStatus E2E", timeout=15):
                     raise TimeoutError("Codex TUI never mounted its input prompt")
                 yield pty
             finally:
@@ -145,9 +172,17 @@ class Ctx:
     def has_event(self, name: str) -> bool:
         return any(codex_event_name(record["request"]) == name for record in self.server.events)
 
+    def tool_events(self, name: str, event_name: str) -> list[dict[str, Any]]:
+        return [record for record in self.server.events
+                if codex_event_name(record["request"]) == event_name
+                and record["request"]["codexEvent"].get("toolName") == name]
+
+    def prompt_events(self) -> list[dict[str, Any]]:
+        return [r for r in self.server.events if codex_event_name(r["request"]) == "UserPromptSubmit"]
+
     def identity(self) -> tuple[str, str, Path]:
-        starts = [r for r in self.server.events if codex_event_name(r["request"]) == "UserPromptSubmit"]
-        assert len(starts) == 1, f"expected one user turn, got {starts}"
+        starts = self.prompt_events()
+        assert starts, "missing initial UserPromptSubmit"
         request = starts[0]["request"]
         event = request["codexEvent"]
         session_id, turn_id = request.get("conversationId"), event.get("turnId")
@@ -161,25 +196,41 @@ class Ctx:
         assert_identity(self.server.events, session_id, turn_id, self.workspace.name)
         return session_id, turn_id, transcript
 
-    def assert_working(self) -> None:
+    def assert_working(self, *, attention: tuple[str, ...] = ()) -> None:
         self.server.wait_for(lambda: bool(self.server.status().get("working")))
         session_id, _, _ = self.identity()
         state = self.server.status()
         assert not lights(state), f"premature attention light: {lights(state)}"
         working = state.get("working") or []
         assert len(working) == 1 and working[0].get("id") == session_id, f"wrong Working session: {working}"
-        assert not self.server.notifications, f"premature notification: {self.server.notifications}"
+        assert [e.get("status") for e in self.server.notifications] == list(attention), f"premature notification: {self.server.notifications}"
 
-    def finish(self, status: str, detail: str, *, allow_approval: bool = False) -> None:
+    def paused(self, status: str, detail: str) -> None:
+        self.server.wait_for(lambda: any(e.get("status") == status for e in lights(self.server.status())))
+        session_id, _, _ = self.identity()
+        assert_attention(self.server.status(), session_id, self.workspace.name, status, detail)
+        assert [e.get("status") for e in self.server.notifications] == [status], f"duplicate/wrong attention notifications: {self.server.notifications}"
+
+    def finish(self, status: str, detail: str, *, allow_approval: bool = False, attention: tuple[str, ...] = ()) -> None:
+        self.server.wait_for(lambda: self.has_event("UserPromptSubmit"))
+        _, current_turn, current_transcript = self.identity()
+        # Explicit Question can already be lit before completion. Synchronize on the root outcome,
+        # so its presence cannot make an unanswered-question assertion run prematurely.
+        self.server.wait_for(lambda: any(
+            record.get("type") == "event_msg"
+            and record.get("payload", {}).get("type") == "task_complete"
+            and record["payload"].get("turn_id") == current_turn
+            for record in rollout_records(current_transcript)
+        ), timeout=20)
         self.server.wait_for(lambda: any(e.get("status") == status for e in lights(self.server.status())), timeout=20)
         # Both Stop and the transcript watcher can arrive; count notifications after they settle.
         time.sleep(0.4)
         session_id, turn_id, transcript = self.identity()
         state = self.server.status()
-        assert_final(state, self.server.notifications, session_id, self.workspace.name, status, detail)
+        assert_final(state, self.server.notifications, session_id, self.workspace.name, status, detail, attention=attention)
         if not allow_approval:
             assert not any(e.get("status") == "approval" for e in self.server.notifications), "unexpected Approval flash"
-        records = [json.loads(line) for line in transcript.read_bytes().splitlines(keepends=True) if line.endswith(b"\n")]
+        records = rollout_records(transcript)
         assert records, "no complete root rollout records"
         metadata = records[0]
         assert metadata.get("type") == "session_meta", f"invalid root rollout header: {metadata}"
@@ -205,6 +256,16 @@ class Ctx:
         state = self.server.status()
         assert not lights(state) and not state.get("working"), f"session did not clear: {state}"
         self.verified_state = state
+
+    def cleared_and_quiet(self, *, before: tuple[str, ...] = (), duration: float = 1.5) -> None:
+        self.server.wait_for(lambda: self.has_event("Interrupt"))
+        self.identity()
+        deadline = time.monotonic() + duration
+        while time.monotonic() < deadline:
+            state = self.server.status()
+            assert_quiet(state, self.server.notifications, before=before)
+            time.sleep(0.05)
+        self.assert_clear()
 
 
 def send_prompt(pty: PtySession, text: str) -> None:
@@ -249,6 +310,133 @@ def scenario_question_text(ctx: Ctx) -> str:
         ctx.assert_working()
         ctx.finish("question", "Should I deploy this now?")
     return "final-text Question appeared once at root completion; Working cleared"
+
+
+def scenario_question_tool(ctx: Ctx) -> str:
+    question = "Which test option should I use?"
+    gates = [threading.Event() for _ in range(3)]
+    ctx.mock.set_responses([
+        tool_call_response("request_user_input_async", {"questions": [{"title": question, "options": ["Alpha", "Beta"]}]}),
+        tool_call_response("exec_command", {"cmd": "echo unrelated-question-work"}),
+        OpenAIResponse(text="Waiting for input.", hold_seconds=15, release=gates[0]),
+        OpenAIResponse(text="Clarification received.", hold_seconds=15, release=gates[1]),
+        OpenAIResponse(text="Choice recorded.", hold_seconds=15, release=gates[2]),
+    ])
+    with ctx.session() as pty:
+        try:
+            send_prompt(pty, "Ask me to choose an option, then continue unrelated work")
+            assert ctx.mock.wait_served(3), "question submission and unrelated command did not finish"
+            ctx.paused("question", question)
+            question_posts = ctx.tool_events("request_user_input_async", "PostToolUse")
+            unrelated_posts = ctx.tool_events("Bash", "PostToolUse")
+            assert len(question_posts) == 1 and len(unrelated_posts) == 1, "missing question/tool result hooks"
+            session_id, _, _ = ctx.identity()
+            for record in [question_posts[0], unrelated_posts[0]]:
+                assert_attention(record["response"], session_id, ctx.workspace.name, "question", question)
+            call_id = question_posts[0]["request"]["codexEvent"]["toolUseId"]
+            outputs = [item for item in ctx.mock.requests[1].get("input", [])
+                       if item.get("type") == "function_call_output" and item.get("call_id") == call_id]
+            assert len(outputs) == 1 and json.loads(outputs[0]["output"]).get("accepted") is True, "missing async acceptance acknowledgement"
+
+            send_prompt(pty, "Please explain the difference first")
+            gates[0].set()
+            assert ctx.mock.wait_served(4), "clarification never reached the model"
+            ctx.server.wait_for(lambda: len(ctx.prompt_events()) == 2)
+            assert ctx.prompt_events()[-1]["request"]["codexEvent"].get("prompt") == "Please explain the difference first"
+            ctx.paused("question", question)
+            assert_attention(ctx.prompt_events()[-1]["response"], session_id, ctx.workspace.name, "question", question)
+
+            send_prompt(pty, "Alpha")
+            gates[1].set()
+            assert ctx.mock.wait_served(5), "typed answer never reached the model"
+            ctx.server.wait_for(lambda: len(ctx.prompt_events()) == 3)
+            assert ctx.prompt_events()[-1]["request"]["codexEvent"].get("prompt") == "Alpha"
+            ctx.assert_working(attention=("question",))
+            gates[2].set()
+            ctx.finish("done", "Choice recorded.", attention=("question",))
+            assert ctx.mock.served == 5, f"unexpected model requests: {ctx.mock.served}"
+        finally:
+            for gate in gates:
+                gate.set()
+    return "Question survived accepted/unrelated results and clarification; exact typed answer resumed Working, then Done once"
+
+
+def scenario_question_unanswered(ctx: Ctx) -> str:
+    question = "Which unresolved option should I use?"
+    ctx.mock.set_responses([
+        tool_call_response("request_user_input_async", {"questions": [{"title": question, "options": ["Alpha", "Beta"]}]}),
+        text_response("Waiting for your answer."),
+    ])
+    with ctx.session() as pty:
+        send_prompt(pty, "Ask a question and leave it unanswered")
+        ctx.finish("question", question)
+        assert ctx.mock.served == 2 and len(ctx.prompt_events()) == 1, "question was unexpectedly answered"
+    return "unanswered structured Question remained after root completion; no false Done or duplicate Question"
+
+
+def scenario_question_interrupt(ctx: Ctx) -> str:
+    question = "Which option should I cancel?"
+    gate = threading.Event()
+    ctx.mock.set_responses([
+        tool_call_response("request_user_input_async", {"questions": [{"title": question, "options": ["Alpha", "Beta"]}]}),
+        OpenAIResponse(text="Should never finish.", hold_seconds=15, release=gate),
+    ])
+    with ctx.session() as pty:
+        try:
+            send_prompt(pty, "Ask a question while keeping the turn active")
+            assert ctx.mock.wait_served(2), "question submission never completed"
+            ctx.paused("question", question)
+            pty.send("\x1b")
+            ctx.server.wait_for(lambda: ctx.has_event("Interrupt"))
+            gate.set()
+            ctx.cleared_and_quiet(before=("question",))
+        finally:
+            gate.set()
+    return "Esc cleared the pending structured Question; delayed model output did not re-light the session"
+
+
+def select_approval_option(pty: PtySession, label: str) -> None:
+    assert pty.wait_for_output(label, timeout=5), f"approval option did not mount: {label}"
+    screen = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", pty.output)
+    matches = re.findall(r"\b([1-9])\.\s*" + re.escape(label), screen)
+    assert matches, f"could not find numbered approval option: {label}"
+    for _ in range(int(matches[-1]) - 1):
+        pty.send("\x1b[B")
+        time.sleep(0.15)
+    pty.send("\r")
+
+
+def scenario_permission_denied(ctx: Ctx) -> str:
+    ctx.mock.set_responses([
+        tool_call_response("exec_command", {"cmd": "touch denied.txt", "sandbox_permissions": "require_escalated",
+                                           "justification": "Test declining an escalated command"}),
+    ])
+    with ctx.session() as pty:
+        send_prompt(pty, "Create denied.txt with approval")
+        ctx.paused("approval", "touch denied.txt")
+        select_approval_option(pty, "No, and tell Codex what to do differently")
+        ctx.cleared_and_quiet(before=("approval",))
+        assert not (ctx.workspace / "denied.txt").exists(), "denied command executed"
+        assert ctx.mock.served == 1, "denied turn unexpectedly resumed model sampling"
+    return "No in the approval UI aborted the turn and cleared Approval; command did not execute and no final light appeared"
+
+
+def scenario_interrupt_during_tool(ctx: Ctx) -> str:
+    ctx.mock.set_responses([
+        tool_call_response("exec_command", {
+            "cmd": "echo running > tool-started; sleep 3; echo finished > tool-finished", "yield_time_ms": 5000,
+        }),
+    ])
+    with ctx.session() as pty:
+        send_prompt(pty, "Run a command that stays active for a few seconds")
+        ctx.server.wait_for(lambda: (ctx.workspace / "tool-started").exists())
+        assert len(ctx.tool_events("Bash", "PreToolUse")) == 1, "missing running tool hook"
+        assert not ctx.tool_events("Bash", "PostToolUse"), "tool already finished before Esc"
+        ctx.assert_working()
+        pty.send("\x1b")
+        ctx.cleared_and_quiet(duration=3.5)
+        assert ctx.mock.served == 1, "interrupted tool resumed model sampling"
+    return "Esc during a proven running tool cleared Working; session stayed clear beyond the command's original finish time"
 
 
 def scenario_approval_exec_command(ctx: Ctx) -> str:
@@ -334,10 +522,15 @@ SCENARIOS: list[tuple[str, Callable[[Ctx], str]]] = [
     ("non_interactive_ignored", scenario_non_interactive_ignored),
     ("done", scenario_done),
     ("question_text", scenario_question_text),
+    ("question_tool", scenario_question_tool),
+    ("question_unanswered", scenario_question_unanswered),
+    ("question_interrupt", scenario_question_interrupt),
     ("approval_exec_command", scenario_approval_exec_command),
+    ("permission_denied", scenario_permission_denied),
     ("failed_api_error", scenario_failed_api_error),
     ("retry_then_success", scenario_retry_then_success),
     ("interrupt_esc", scenario_interrupt_esc),
+    ("interrupt_during_tool", scenario_interrupt_during_tool),
     ("session_end_exit", scenario_session_end_exit),
 ]
 

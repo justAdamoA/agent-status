@@ -10,7 +10,7 @@ All integrations are strictly **fail-open** — a missing CLI, stopped `AgentSta
 | --- | --- | --- | --- |
 | [Antigravity (`agy`)](#antigravity-agy) | `1.6.3` | 2026-12-23 | Hook contract & changelog checked on `1.6.3`; live capture on `1.5.32` |
 | [Claude Code](#claude-code) | `2.1.357` | 2026-12-23 | Changelog checked through `2.1.357` (no hook or payload changes); 15 live E2E scenarios (`make e2e-claude`) passed; `Interrupt` hook requires `2.1.335+` |
-| [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-23 | Hook contract & changelog checked; 8 live E2E scenarios through the native coordinator/store passed (`make e2e-codex`); last GUI smoke test on `0.178.0` (`--no-daemon`) |
+| [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-23 | Hook contract & changelog checked; 13 live E2E scenarios through the native coordinator/store passed (`make e2e-codex`); last GUI smoke test on `0.178.0` (`--no-daemon`) |
 | [OpenCode V2](#opencode-v2) | `2.6.7` | 2026-12-23 | Changelog checked on `2.6.7`; 35 plugin tests, 15 E2E harness tests, and 18 live E2E scenarios (`make e2e-opencode`) passed; original event capture on `2.5.1` |
 | [Pi Coding Agent](#pi-coding-agent) | `1.11.0` | 2026-12-23 | Changelog checked on `1.11.0` (no extension-event changes); 13 extension tests and 13 live E2E scenarios (`make e2e-pi`) passed; live capture on `1.10.0` |
 
@@ -71,7 +71,7 @@ Local interactive Codex CLI and terminal Codex TUI integration, developed agains
 
 A Codex-only coordinator combines hook metadata with a read-only watcher of the registered root transcript. `Stop` supplies final text; it does not fire a second completion alert. Commentary and final-answer messages cannot finish a turn by themselves.
 
-**Local verification:** `make e2e-codex` builds a headless test server from the real app sources and runs the installed Codex against a local mock API, with no API key required. Each scenario has its own temporary home, workspace, and terminal session. It checks actual lights, Working, root rollout completion, and completion-callback counts, including terminal API failure and recovery after a retry. Use `ARGS="--only done"` to select a scenario; full terminal, rollout, IPC, and state artifacts are saved under `.build-swiftc/e2e/artifacts/`. `make test-codex` checks the installer and harness without Codex. These tests do not exercise window rendering, sounds, notification banners, or AppleScript focus.
+**Local verification:** `make e2e-codex` builds a headless test server from the real app sources and runs the installed Codex against a local mock API and an explicit synthetic test-model catalog, with no API key required. Each scenario has its own temporary home, workspace, and terminal session. It checks actual lights, Working, root rollout completion, and completion-callback counts, including terminal API failure, recovery after a retry, structured questions and typed answers, approval rejection, and interruption during tools. Use `ARGS="--only done"` to select a scenario; full terminal, rollout, IPC, and state artifacts are saved under `.build-swiftc/e2e/artifacts/`. `make test-codex` checks the installer and harness without Codex. These tests do not exercise window rendering, sounds, notification banners, or AppleScript focus.
 
 Manage Codex hooks independently without rebuilding/restarting the app:
 

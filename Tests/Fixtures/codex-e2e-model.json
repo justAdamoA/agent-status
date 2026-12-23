@@ -1,0 +1,20 @@
+{
+  "models": [
+    {
+      "slug": "agent-status-e2e",
+      "display_name": "AgentStatus E2E",
+      "description": "Synthetic local-mock model for Codex lifecycle tests; never a real API model.",
+      "base_instructions": "You are a test assistant following scripted local mock replies.",
+      "supported_reasoning_levels": [],
+      "shell_type": "shell_command",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 0,
+      "support_verbosity": false,
+      "truncation_policy": { "mode": "tokens", "limit": 10000 },
+      "tool_mode": "direct",
+      "experimental_supported_tools": ["request_user_input_async"],
+      "deferred_message_user_tools": false
+    }
+  ]
+}
