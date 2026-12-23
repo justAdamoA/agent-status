@@ -20,14 +20,20 @@ class OpenAIResponse:
     prompt_contains: Optional[str] = None
     commentary: Optional[str] = None
     release: Optional[threading.Event] = None
+    namespace: Optional[str] = None
 
 
 def text_response(text: str, finish_reason: str = "stop") -> OpenAIResponse:
     return OpenAIResponse(text=text, finish_reason=finish_reason)
 
 
-def tool_call_response(name: str, args: dict[str, Any]) -> OpenAIResponse:
-    return OpenAIResponse(tool_call=(name, args), finish_reason="tool_calls")
+def tool_call_response(name: str, args: dict[str, Any], *, namespace: Optional[str] = None) -> OpenAIResponse:
+    return OpenAIResponse(tool_call=(name, args), finish_reason="tool_calls", namespace=namespace)
+
+
+def request_user_text(request: dict[str, Any]) -> str:
+    messages = request.get("messages") or request.get("input") or []
+    return json.dumps([m for m in messages if isinstance(m, dict) and m.get("role") == "user"])
 
 
 def error_response(status: int = 401, message: str = "Simulated OpenAI API error") -> OpenAIResponse:
@@ -82,8 +88,7 @@ class MockOpenAIServer:
 
     def _pop_response(self, request: Optional[dict[str, Any]] = None) -> tuple[int, OpenAIResponse]:
         request = request or {}
-        messages = request.get("messages") or request.get("input") or []
-        user_text = json.dumps([m for m in messages if isinstance(m, dict) and m.get("role") == "user"])
+        user_text = request_user_text(request)
         with self._lock:
             self._counter += 1
             self._served += 1
@@ -309,6 +314,8 @@ class MockOpenAIServer:
                         "name": name,
                         "arguments": args_str,
                     }
+                    if spec.namespace is not None:
+                        fc_item["namespace"] = spec.namespace
                     self._emit_sse(
                         json.dumps({"type": "response.output_item.added", "output_index": output_index, "item": {**fc_item, "status": "in_progress", "arguments": ""}}),
                         event="response.output_item.added",

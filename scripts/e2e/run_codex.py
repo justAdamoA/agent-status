@@ -24,7 +24,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import REPO_ROOT, PtySession, ScenarioResult, clean_env, detect_version, emit_summary_and_artifacts, resolve_cli
-from mock_openai import MockOpenAIServer, OpenAIResponse, error_response, slow_text_response, text_response, tool_call_response
+from mock_openai import MockOpenAIServer, OpenAIResponse, error_response, request_user_text, slow_text_response, text_response, tool_call_response
 from native_status import NativeStatusServer
 
 MODEL = "agent-status-e2e"
@@ -95,6 +95,39 @@ def assert_headless(proc: subprocess.CompletedProcess, served: int, events: list
     assert not events, f"codex exec emitted hook IPC: {events}"
 
 
+def assert_focus(events: list[dict[str, Any]], notifications: list[dict[str, Any]],
+                 state: dict[str, Any], expected: dict[str, str]) -> None:
+    assert events and notifications, "missing focus-bearing hook or final notification"
+    for record in events:
+        assert record["request"].get("focus") == expected, f"hook focus mismatch: {record['request']}"
+    for event in [*notifications, *lights(state), *(state.get("working") or [])]:
+        assert event.get("focus") == expected, f"app-state focus mismatch: {event}"
+
+
+def assert_multi_session_state(
+    state: dict[str, Any], project: str, *, working: dict[str, dict[str, str]],
+    active: dict[str, tuple[str, str, dict[str, str]]],
+) -> None:
+    current_working = state.get("working") or []
+    current_active = lights(state)
+    assert len(current_working) == len(working) and {e.get("id") for e in current_working} == set(working), state
+    assert len(current_active) == len(active) and {e.get("conversationId") for e in current_active} == set(active), state
+    for event in [*current_working, *current_active]:
+        assert event.get("agent") == "codex" and event.get("project") == project, f"wrong session metadata: {event}"
+    for event in current_working:
+        assert event.get("focus") == working[event["id"]], f"Working focus crossed sessions: {event}"
+    for event in current_active:
+        status, detail, focus = active[event["conversationId"]]
+        assert event.get("status") == status and detail in (event.get("detail") or ""), f"wrong session light: {event}"
+        assert event.get("focus") == focus, f"light focus crossed sessions: {event}"
+
+
+def assert_fail_open(proc: subprocess.CompletedProcess, elapsed: float) -> None:
+    assert proc.returncode == 0, f"hook exited {proc.returncode}: {proc.stderr}"
+    assert proc.stdout.strip() == "{}", f"unexpected hook stdout: {proc.stdout!r}"
+    assert elapsed < 3, f"hook blocked the agent for {elapsed:.1f}s"
+
+
 @dataclass
 class Ctx:
     work_dir: Path
@@ -108,6 +141,9 @@ class Ctx:
     exit_code: int = 0
     captured_records: list[dict[str, Any]] | None = None
     verified_state: dict[str, Any] | None = None
+    snapshots: dict[str, Any] = field(default_factory=dict)
+    terminal_outputs: dict[str, str] = field(default_factory=dict)
+    ignored_transcripts: set[Path] = field(default_factory=set)
 
     @property
     def workspace(self) -> Path:
@@ -148,11 +184,11 @@ class Ctx:
         )
 
     @contextlib.contextmanager
-    def session(self) -> Iterator[PtySession]:
+    def session(self, *, env: dict[str, str] | None = None, label: str | None = None) -> Iterator[PtySession]:
         with PtySession(
             [self.codex_bin, "--no-daemon", "--no-alt-screen", "--dangerously-bypass-hook-trust",
              "-a", "on-request", "-s", "workspace-write", "-m", MODEL],
-            cwd=self.workspace, env=self.env,
+            cwd=self.workspace, env=self.env if env is None else env,
         ) as pty:
             try:
                 # The prompt glyph appears during loading; the configured model footer does not.
@@ -161,24 +197,36 @@ class Ctx:
                     raise TimeoutError("Codex TUI never mounted its input prompt")
                 yield pty
             finally:
-                self.stdout = pty.output
+                if label is None:
+                    self.stdout = pty.output
+                else:
+                    self.terminal_outputs[label] = pty.output
+                    self.stdout = "\n\n".join(f"{name}:\n{output}" for name, output in self.terminal_outputs.items())
                 self.capture()
 
     def capture(self) -> None:
-        self.captured_records = self.server.records
-        with contextlib.suppress(OSError, RuntimeError):
-            self.verified_state = self.server.status()
+        # Closing a second PTY can emit SessionEnd after the scenario has already asserted
+        # its result. Keep that verified state/trace; the full log still includes teardown.
+        if self.captured_records is None:
+            self.captured_records = self.server.records
+        if self.verified_state is None:
+            with contextlib.suppress(OSError, RuntimeError):
+                self.verified_state = self.server.status()
 
     def has_event(self, name: str) -> bool:
-        return any(codex_event_name(record["request"]) == name for record in self.server.events)
+        return any(codex_event_name(record["request"]) == name for record in self.root_events())
+
+    def root_events(self) -> list[dict[str, Any]]:
+        return [record for record in self.server.events
+                if Path((record["request"].get("codexEvent") or {}).get("transcriptPath") or "") not in self.ignored_transcripts]
 
     def tool_events(self, name: str, event_name: str) -> list[dict[str, Any]]:
-        return [record for record in self.server.events
+        return [record for record in self.root_events()
                 if codex_event_name(record["request"]) == event_name
                 and record["request"]["codexEvent"].get("toolName") == name]
 
     def prompt_events(self) -> list[dict[str, Any]]:
-        return [r for r in self.server.events if codex_event_name(r["request"]) == "UserPromptSubmit"]
+        return [r for r in self.root_events() if codex_event_name(r["request"]) == "UserPromptSubmit"]
 
     def identity(self) -> tuple[str, str, Path]:
         starts = self.prompt_events()
@@ -193,7 +241,7 @@ class Ctx:
         assert not lights(initial), f"user prompt started with an attention light: {initial}"
         transcript = Path(event["transcriptPath"])
         assert transcript.is_relative_to(self.codex_home), f"transcript escaped the temporary Codex home: {transcript}"
-        assert_identity(self.server.events, session_id, turn_id, self.workspace.name)
+        assert_identity(self.root_events(), session_id, turn_id, self.workspace.name)
         return session_id, turn_id, transcript
 
     def assert_working(self, *, attention: tuple[str, ...] = ()) -> None:
@@ -518,6 +566,268 @@ def scenario_session_end_exit(ctx: Ctx) -> str:
     return "/exit exited 0 and emitted SessionEnd; native final light and Working cleared"
 
 
+def session_trace(ctx: Ctx, prompt: str) -> tuple[str, str, Path]:
+    starts = [r["request"] for r in ctx.prompt_events() if r["request"]["codexEvent"].get("prompt") == prompt]
+    assert len(starts) == 1, f"expected one start for {prompt!r}: {starts}"
+    request = starts[0]
+    event = request["codexEvent"]
+    session_id, turn_id = request.get("conversationId"), event.get("turnId")
+    assert session_id and turn_id and event.get("transcriptPath"), request
+    transcript = Path(event["transcriptPath"])
+    assert transcript.is_relative_to(ctx.codex_home), f"foreign transcript: {transcript}"
+    metadata = rollout_records(transcript)[0]["payload"]
+    assert metadata.get("id") == session_id and metadata.get("cwd") == str(ctx.workspace), metadata
+    assert_identity([r for r in ctx.root_events() if r["request"].get("conversationId") == session_id],
+                    session_id, turn_id, ctx.workspace.name)
+    return session_id, turn_id, transcript
+
+
+def scenario_concurrent_sessions(ctx: Ctx, *, complete_both: bool = False) -> str:
+    prompts = {"a": "Run isolated session A", "b": "Run isolated session B"}
+    replies = {"a": "Session A finished.", "b": "Session B finished."}
+    gates = {name: threading.Event() for name in prompts}
+    envs = {
+        "a": dict(ctx.env, ITERM_SESSION_ID="w0t0p0:CODEX-E2E-A", TMUX_PANE="%81"),
+        "b": dict(ctx.env, __CFBundleIdentifier="com.googlecode.iterm2", ITERM_SESSION_ID="w0t0p0:CODEX-E2E-B", TMUX_PANE="%82"),
+    }
+    focus = {name: {"bundleId": env["__CFBundleIdentifier"], "itermSessionId": env["ITERM_SESSION_ID"],
+                    "tmuxPane": env["TMUX_PANE"]} for name, env in envs.items()}
+    ctx.mock.set_responses([OpenAIResponse(text=replies[name], hold_seconds=15, release=gates[name],
+                                         prompt_contains=prompts[name]) for name in prompts])
+    with ctx.session(env=envs["a"], label="a") as a, ctx.session(env=envs["b"], label="b") as b:
+        try:
+            send_prompt(a, prompts["a"])
+            assert ctx.mock.wait_served(1), "session A never reached the model"
+            send_prompt(b, prompts["b"])
+            assert ctx.mock.wait_served(2), "session B never reached the model"
+            a_id, a_turn, _ = session_trace(ctx, prompts["a"])
+            b_id, b_turn, _ = session_trace(ctx, prompts["b"])
+            assert a_id != b_id, "two terminals shared a session ID"
+            state = ctx.server.status()
+            assert_multi_session_state(state, ctx.workspace.name, working={a_id: focus["a"], b_id: focus["b"]}, active={})
+            assert not ctx.server.notifications, "a concurrent session completed early"
+            ctx.snapshots["both_working"] = state
+
+            gates["b"].set()
+            ctx.server.wait_for(lambda: any(e.get("conversationId") == b_id and e.get("status") == "done"
+                                           for e in lights(ctx.server.status())))
+            b_light = ("done", replies["b"], focus["b"])
+            state = ctx.server.status()
+            assert_multi_session_state(state, ctx.workspace.name, working={a_id: focus["a"]}, active={b_id: b_light})
+            assert [e.get("conversationId") for e in ctx.server.notifications] == [b_id], ctx.server.notifications
+            ctx.snapshots["b_done_a_working"] = state
+
+            if complete_both:
+                gates["a"].set()
+                ctx.server.wait_for(lambda: len(lights(ctx.server.status())) == 2)
+                state = ctx.server.status()
+                assert_multi_session_state(state, ctx.workspace.name, working={},
+                                           active={a_id: ("done", replies["a"], focus["a"]), b_id: b_light})
+                assert [e.get("conversationId") for e in ctx.server.notifications] == [b_id, a_id], ctx.server.notifications
+                assert all(e.get("status") == "done" for e in ctx.server.notifications), ctx.server.notifications
+                ctx.snapshots["both_done"] = state
+            else:
+                a.send("\x1b")
+                ctx.server.wait_for(lambda: any(codex_event_name(r["request"]) == "Interrupt"
+                                               and r["request"].get("conversationId") == a_id for r in ctx.server.events))
+                gates["a"].set()
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline:
+                    state = ctx.server.status()
+                    assert_multi_session_state(state, ctx.workspace.name, working={}, active={b_id: b_light})
+                    assert [e.get("conversationId") for e in ctx.server.notifications] == [b_id], ctx.server.notifications
+                    time.sleep(0.05)
+                ctx.snapshots["a_interrupted_b_preserved"] = state
+
+            assert all(r["request"].get("conversationId") in {a_id, b_id} for r in ctx.root_events()), "foreign session IPC"
+            for session_id, turn_id, name in ((a_id, a_turn, "a"), (b_id, b_turn, "b")):
+                events = [r for r in ctx.root_events() if r["request"].get("conversationId") == session_id]
+                assert_identity(events, session_id, turn_id, ctx.workspace.name)
+                assert all(r["request"].get("focus") == focus[name] for r in events), f"focus crossed into session {name}"
+            assert ctx.mock.served == 2, f"unexpected model requests: {ctx.mock.served}"
+            ctx.verified_state = state
+        finally:
+            for gate in gates.values():
+                gate.set()
+    return ("two sessions completed independently, B before A, with distinct IDs and focus"
+            if complete_both else "cancelling A preserved B's Done; distinct IDs, turns, and focus stayed isolated")
+
+
+def scenario_concurrent_sessions_complete(ctx: Ctx) -> str:
+    return scenario_concurrent_sessions(ctx, complete_both=True)
+
+
+def json_tool_outputs(request: dict[str, Any]) -> list[dict[str, Any]]:
+    outputs = []
+    for item in request.get("input", []):
+        if item.get("type") != "function_call_output" or not isinstance(item.get("output"), str):
+            continue
+        try:
+            parsed = json.loads(item["output"])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            outputs.append(parsed)
+    return outputs
+
+
+def scenario_subagent_no_early_done(ctx: Ctx) -> str:
+    parent_prompt, child_prompt = "Run the parent subagent test", "E2E_CHILD_TASK: finish the child task"
+    child_reply, parent_reply = "Child task finished.", "Parent task finished."
+    child_gate, wait_gate, final_gate = threading.Event(), threading.Event(), threading.Event()
+    spawn = tool_call_response("spawn_agent", {"message": child_prompt, "fork_context": False}, namespace="multi_agent_v1")
+    spawn.prompt_contains = parent_prompt
+    wait = tool_call_response("wait_agent", {"targets": [], "timeout_ms": 10000}, namespace="multi_agent_v1")
+    wait.prompt_contains, wait.release, wait.hold_seconds = parent_prompt, wait_gate, 15
+    ctx.mock.set_responses([
+        spawn,
+        OpenAIResponse(text=child_reply, hold_seconds=15, release=child_gate, prompt_contains=child_prompt),
+        wait,
+        OpenAIResponse(text=parent_reply, hold_seconds=15, release=final_gate, prompt_contains=parent_prompt),
+    ])
+    with ctx.session() as pty:
+        try:
+            send_prompt(pty, parent_prompt)
+            assert ctx.mock.wait_served(3), "parent and child did not reach the mock API"
+            parent_requests = [r for r in ctx.mock.requests if parent_prompt in request_user_text(r)]
+            child_requests = [r for r in ctx.mock.requests if child_prompt in request_user_text(r)]
+            assert len(parent_requests) == 2 and len(child_requests) == 1, "parent/child mock routing was not isolated"
+            spawned = [output for output in json_tool_outputs(parent_requests[1]) if output.get("agent_id")]
+            assert len(spawned) == 1, f"missing real spawn result: {json_tool_outputs(parent_requests[1])}"
+            child_id = spawned[0]["agent_id"]
+            children = [path for path in ctx.codex_home.glob("sessions/**/*.jsonl")
+                        if rollout_records(path) and rollout_records(path)[0].get("payload", {}).get("id") == child_id]
+            assert len(children) == 1, "spawned child has no unique local rollout"
+            child_metadata = rollout_records(children[0])[0]["payload"]
+            assert isinstance(child_metadata.get("source"), dict) or child_metadata.get("source") == "subagent", child_metadata
+            ctx.ignored_transcripts.add(children[0])
+            parent_id, _, _ = ctx.identity()
+            assert child_id != parent_id, "child reused the parent's identity"
+            assert child_metadata.get("parent_thread_id") == parent_id, "child rollout belongs to another parent"
+            ctx.assert_working()
+            ctx.snapshots["child_running_parent_working"] = ctx.server.status()
+            wait.tool_call[1]["targets"] = [child_id]
+            wait_gate.set()
+            child_gate.set()
+            assert ctx.mock.wait_served(4), "parent never resumed after waiting for the child"
+            parent_requests = [r for r in ctx.mock.requests if parent_prompt in request_user_text(r)]
+            assert len(parent_requests) == 3, f"unexpected parent model requests: {len(parent_requests)}"
+            results = json_tool_outputs(parent_requests[-1])
+            assert any(output.get("status", {}).get(child_id, {}).get("completed") == child_reply
+                       and output.get("timed_out") is False for output in results), f"wait did not observe child completion: {results}"
+            child_outcomes = [r["payload"] for r in rollout_records(children[0])
+                              if r.get("type") == "event_msg" and r.get("payload", {}).get("type") == "task_complete"]
+            assert child_outcomes and not child_outcomes[-1].get("error"), child_outcomes
+            ctx.assert_working()
+            ctx.snapshots["child_done_parent_still_working"] = ctx.server.status()
+            final_gate.set()
+            ctx.finish("done", parent_reply)
+            assert ctx.mock.served == 4, f"unexpected model requests: {ctx.mock.served}"
+        finally:
+            for gate in (child_gate, wait_gate, final_gate):
+                gate.set()
+    return "real child completed and wait_agent observed it; parent stayed Working until its own single Done"
+
+
+def scenario_focus_env_forwarded(ctx: Ctx) -> str:
+    ctx.env.update(__CFBundleIdentifier="com.googlecode.iterm2", TERM_PROGRAM="Apple_Terminal",
+                   ITERM_SESSION_ID="w0t0p0:CODEX-FOCUS", TMUX_PANE="%91")
+    scenario_approval_exec_command(ctx)
+    expected = {"bundleId": "com.googlecode.iterm2", "itermSessionId": "w0t0p0:CODEX-FOCUS", "tmuxPane": "%91"}
+    assert_focus(ctx.server.events, ctx.server.notifications, ctx.verified_state, expected)
+    ctx.snapshots["completed_with_focus"] = ctx.verified_state
+    return "explicit bundle ID won over TERM_PROGRAM; tab and tmux focus survived hooks, Approval, Working, and Done"
+
+
+def scenario_focus_term_program_fallback(ctx: Ctx) -> str:
+    ctx.env.pop("__CFBundleIdentifier", None)
+    ctx.env.update(TERM_PROGRAM="iTerm.app", ITERM_SESSION_ID="w0t0p0:CODEX-FALLBACK", TMUX_PANE="%92")
+    scenario_done(ctx)
+    expected = {"bundleId": "com.googlecode.iterm2", "itermSessionId": "w0t0p0:CODEX-FALLBACK", "tmuxPane": "%92"}
+    assert_focus(ctx.server.events, ctx.server.notifications, ctx.verified_state, expected)
+    ctx.snapshots["completed_with_fallback_focus"] = ctx.verified_state
+    return "TERM_PROGRAM supplied the bundle ID; tab and tmux focus survived every hook and final app state"
+
+
+def scenario_hook_fail_open(ctx: Ctx) -> str:
+    metadata = {"type": "session_meta", "payload": {"id": "fail-open-control", "source": "cli", "cwd": str(ctx.workspace)}}
+    transcript = ctx.codex_home / "control.jsonl"
+    transcript.write_text(json.dumps(metadata) + "\n")
+    payload = {"hook_event_name": "UserPromptSubmit", "session_id": "fail-open-control", "turn_id": "control-turn",
+               "transcript_path": str(transcript), "cwd": str(ctx.workspace), "prompt": "Fail-open control"}
+    encoded = json.dumps(payload)
+    control = subprocess.run([str(ctx.cli_path), "hook", "codex"], input=encoded, env=ctx.env,
+                             capture_output=True, text=True, timeout=3)
+    assert control.returncode == 0 and control.stdout.strip() == "{}", control
+    assert len(ctx.server.events) == 1 and ctx.server.events[0]["request"].get("action") == "working_start", "valid control never sent IPC"
+    assert len(ctx.server.status().get("working") or []) == 1, "control never activated native Working"
+    ctx.snapshots["control_metadata"] = metadata
+    ctx.snapshots["control_payload"] = payload
+    ctx.snapshots["control_working"] = ctx.server.status()
+    cleared = subprocess.run([str(ctx.cli_path), "clear", "--conversation-id", "fail-open-control"], env=ctx.env,
+                             capture_output=True, text=True, timeout=3)
+    assert cleared.returncode == 0, cleared.stderr
+    assert ctx.server.events[-1]["request"].get("conversationId") == "fail-open-control", "control clear was not scoped"
+    ctx.assert_clear()
+    baseline = len(ctx.server.events)
+    missing_env = dict(ctx.env, AGENT_STATUS_SOCKET=str(ctx.work_dir / "absent" / "ipc.sock"))
+    for data, label in ((encoded, "valid"), ("not JSON", "malformed"), ("", "empty")):
+        started = time.monotonic()
+        proc = subprocess.run([str(ctx.cli_path), "hook", "codex"], input=data, env=missing_env,
+                              capture_output=True, text=True, timeout=3)
+        assert_fail_open(proc, time.monotonic() - started)
+        ctx.snapshots[f"fail_open_{label}"] = {"exit_code": proc.returncode, "stdout": proc.stdout}
+    # Forward the real hook command and record its result, so the live no-app check cannot
+    # pass merely because Codex skipped loading or trusting its hook definitions.
+    hook_log = ctx.work_dir / "live-hooks.jsonl"
+    probe = ctx.work_dir / "agent-status-probe"
+    probe.write_text("#!" + sys.executable + "\n" + '''import fcntl, json, os, subprocess, sys, time
+raw = sys.stdin.buffer.read()
+started = time.monotonic()
+result = subprocess.run([os.environ["AGENT_STATUS_E2E_REAL_CLI"], *sys.argv[1:]], input=raw,
+                        capture_output=True, timeout=3)
+record = {"event": json.loads(raw).get("hook_event_name"), "exit_code": result.returncode,
+          "stdout": result.stdout.decode(), "stderr": result.stderr.decode(),
+          "elapsed": time.monotonic() - started}
+with open(os.environ["AGENT_STATUS_E2E_HOOK_LOG"], "a") as log:
+    fcntl.flock(log, fcntl.LOCK_EX)
+    log.write(json.dumps(record) + "\\n")
+sys.stdout.buffer.write(result.stdout)
+sys.stderr.buffer.write(result.stderr)
+sys.exit(result.returncode)
+''')
+    probe.chmod(0o700)
+    installed = subprocess.run([sys.executable, str(REPO_ROOT / "hooks/install-codex-hooks.py"), str(probe)],
+                               env=ctx.env, capture_output=True, text=True, timeout=15)
+    assert installed.returncode == 0, f"failed to install forwarding hook probe: {installed.stderr}"
+    missing_env.update(AGENT_STATUS_E2E_REAL_CLI=str(ctx.cli_path), AGENT_STATUS_E2E_HOOK_LOG=str(hook_log))
+    ctx.env = missing_env
+    ctx.mock.set_responses([text_response("Fail-open session finished.")])
+    with ctx.session() as pty:
+        send_prompt(pty, "Run a turn with the status app unavailable")
+        assert ctx.mock.wait_served(1), "Codex never reached the mock model with hooks disconnected"
+        def completed() -> bool:
+            return any(record.get("type") == "event_msg" and record.get("payload", {}).get("type") == "task_complete"
+                       and record["payload"].get("last_agent_message") == "Fail-open session finished."
+                       and not record["payload"].get("error")
+                       for path in ctx.codex_home.glob("sessions/**/*.jsonl") for record in rollout_records(path))
+        ctx.server.wait_for(completed)
+        send_prompt(pty, "\x15/exit")
+        ctx.exit_code = pty.wait_exit(timeout=10)
+        assert ctx.exit_code == 0, f"Codex failed with a missing status socket: {ctx.exit_code}"
+        assert len(ctx.server.events) == baseline, "disconnected hooks sent IPC to a different socket"
+        assert ctx.mock.served == 1, "fail-open turn unexpectedly retried"
+        ctx.assert_clear()
+        assert not ctx.server.notifications, "fail-open test emitted an attention notification"
+        observed_hooks = [json.loads(line) for line in hook_log.read_text().splitlines()]
+        assert {"UserPromptSubmit", "Stop", "SessionEnd"} <= {r.get("event") for r in observed_hooks}, "live hooks did not run"
+        for result in observed_hooks:
+            assert_fail_open(subprocess.CompletedProcess("hook", result["exit_code"], result["stdout"], result["stderr"]),
+                             result["elapsed"])
+        ctx.snapshots["live_hook_results"] = observed_hooks
+    return "valid control sent IPC; absent app returned {} / exit 0 for valid, malformed, and empty input; real Codex finished and exited"
+
+
 SCENARIOS: list[tuple[str, Callable[[Ctx], str]]] = [
     ("non_interactive_ignored", scenario_non_interactive_ignored),
     ("done", scenario_done),
@@ -532,6 +842,12 @@ SCENARIOS: list[tuple[str, Callable[[Ctx], str]]] = [
     ("interrupt_esc", scenario_interrupt_esc),
     ("interrupt_during_tool", scenario_interrupt_during_tool),
     ("session_end_exit", scenario_session_end_exit),
+    ("subagent_no_early_done", scenario_subagent_no_early_done),
+    ("concurrent_sessions", scenario_concurrent_sessions),
+    ("concurrent_sessions_complete", scenario_concurrent_sessions_complete),
+    ("focus_env_forwarded", scenario_focus_env_forwarded),
+    ("focus_term_program_fallback", scenario_focus_term_program_fallback),
+    ("hook_fail_open", scenario_hook_fail_open),
 ]
 
 
@@ -541,6 +857,9 @@ def write_artifacts(ctx: Ctx, directory: Path) -> None:
     (directory / "server.log").write_text(ctx.server.output, encoding="utf-8")
     (directory / "mock-requests.json").write_text(json.dumps(ctx.mock.requests, indent=2), encoding="utf-8")
     (directory / "verified-state.json").write_text(json.dumps(ctx.verified_state, indent=2), encoding="utf-8")
+    (directory / "verified-snapshots.json").write_text(json.dumps(ctx.snapshots, indent=2), encoding="utf-8")
+    for name, output in ctx.terminal_outputs.items():
+        (directory / f"terminal-{name}.log").write_text(output, encoding="utf-8")
     if ctx.server.log_path.exists():
         shutil.copyfile(ctx.server.log_path, directory / "state.jsonl")
     for transcript in ctx.codex_home.glob("sessions/**/*.jsonl"):

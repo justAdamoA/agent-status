@@ -132,6 +132,75 @@ class AssertionTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 ctx.identity()
 
+    def test_concurrent_state_preserves_b_done_while_a_is_working(self):
+        a_focus, b_focus = {"itermSessionId": "a"}, {"itermSessionId": "b"}
+        a = {"id": "a", "agent": "codex", "project": "workspace", "focus": a_focus}
+        b = final_event(session="b") | {"focus": b_focus}
+        expected = {"working": {"a": a_focus}, "active": {"b": ("done", "Finished.", b_focus)}}
+        suite.assert_multi_session_state({"working": [a], "active": {"done": [b]}}, "workspace", **expected)
+        for state in ({"working": [a], "active": {}}, {"working": [], "active": {"done": [b]}},
+                      {"working": [a], "active": {"done": [b | {"conversationId": "a"}]}},
+                      {"working": [a, a], "active": {"done": [b]}}):
+            with self.subTest(state=state), self.assertRaises(AssertionError):
+                suite.assert_multi_session_state(state, "workspace", **expected)
+        suite.assert_multi_session_state({"working": [], "active": {"done": [b]}}, "workspace",
+                                         working={}, active=expected["active"])
+
+    def test_two_completed_sessions_keep_both_events_on_the_same_light(self):
+        focus = {"itermSessionId": "tab"}
+        a, b = [final_event(session=name) | {"focus": focus} for name in ("a", "b")]
+        expected = {name: ("done", "Finished.", focus) for name in ("a", "b")}
+        suite.assert_multi_session_state({"active": {"done": [a, b]}}, "workspace", working={}, active=expected)
+        for events in ([a], [b], [a, a]):
+            with self.subTest(events=events), self.assertRaises(AssertionError):
+                suite.assert_multi_session_state({"active": {"done": events}}, "workspace", working={}, active=expected)
+
+    def test_concurrent_state_rejects_focus_and_project_crossing_sessions(self):
+        a_focus, b_focus = {"itermSessionId": "a"}, {"itermSessionId": "b"}
+        a = {"id": "a", "agent": "codex", "project": "workspace", "focus": a_focus}
+        b = final_event(session="b") | {"focus": b_focus}
+        for wrong_a, wrong_b in ((a | {"focus": b_focus}, b), (a, b | {"focus": a_focus}),
+                                 (a | {"project": "other"}, b), (a, b | {"agent": "claude"})):
+            with self.subTest(a=wrong_a, b=wrong_b), self.assertRaises(AssertionError):
+                suite.assert_multi_session_state({"working": [wrong_a], "active": {"done": [wrong_b]}}, "workspace",
+                                                 working={"a": a_focus}, active={"b": ("done", "Finished.", b_focus)})
+
+    def test_focus_checks_every_field_on_every_hook(self):
+        expected = {"bundleId": "com.googlecode.iterm2", "itermSessionId": "tab", "tmuxPane": "%91"}
+        events = [hook(name) for name in ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")]
+        for record in events:
+            record["request"]["focus"] = expected
+        final = final_event() | {"focus": expected}
+        state = {"active": {"done": [final]}}
+        suite.assert_focus(events, [final], state, expected)
+        for index in range(len(events)):
+            for field in expected:
+                incomplete = {key: value for key, value in expected.items() if key != field}
+                wrong = [r if i != index else {"request": r["request"] | {"focus": incomplete}} for i, r in enumerate(events)]
+                with self.subTest(index=index, field=field), self.assertRaises(AssertionError):
+                    suite.assert_focus(wrong, [final], state, expected)
+
+    def test_focus_checks_native_working_lights_and_notifications(self):
+        expected, stale = {"itermSessionId": "current"}, {"itermSessionId": "another-tab"}
+        events = [hook()]
+        events[0]["request"]["focus"] = expected
+        good = final_event() | {"focus": expected}
+        bad = good | {"focus": stale}
+        for notifications, state in (([bad], {"active": {"done": [good]}}),
+                                     ([good], {"active": {"done": [bad]}}),
+                                     ([good], {"working": [{"id": "root", "focus": stale}]})):
+            with self.subTest(state=state), self.assertRaises(AssertionError):
+                suite.assert_focus(events, notifications, state, expected)
+
+    def test_fail_open_requires_zero_exit_empty_json_and_bounded_time(self):
+        suite.assert_fail_open(subprocess.CompletedProcess("hook", 0, "{}\n", ""), 0.1)
+        for proc, elapsed in ((subprocess.CompletedProcess("hook", 1, "{}", "failed"), 0.1),
+                              (subprocess.CompletedProcess("hook", 0, "", ""), 0.1),
+                              (subprocess.CompletedProcess("hook", 0, "{}\ndebug", ""), 0.1),
+                              (subprocess.CompletedProcess("hook", 0, "{}", ""), 3.0)):
+            with self.subTest(proc=proc, elapsed=elapsed), self.assertRaises(AssertionError):
+                suite.assert_fail_open(proc, elapsed)
+
 
 class MockTests(unittest.TestCase):
     def request(self, mock):
@@ -179,6 +248,20 @@ class MockTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_verified_concurrent_state_survives_session_cleanup(self):
+        from types import SimpleNamespace
+
+        event = hook(session="b")
+        verified = {"active": {"done": [final_event(session="b")]}, "working": []}
+        server = SimpleNamespace(records=[event], status=lambda: {"active": {}, "working": []})
+        ctx = suite.Ctx(Path("/tmp/unused"), "codex", Path("/unused"), server, None)
+        ctx.verified_state = verified
+        ctx.capture()
+        server.records = [event, hook("SessionEnd", session="b")]
+        ctx.capture()
+        self.assertEqual(ctx.verified_state, verified, "teardown overwrote the state asserted by the scenario")
+        self.assertEqual(ctx.captured_records, [event], "teardown events entered the verified trace")
+
     def test_startup_failure_preserves_native_server_log_and_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
