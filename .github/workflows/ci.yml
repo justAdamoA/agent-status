@@ -22,10 +22,47 @@ on:
     - cron: "0 6 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  lint-and-plugin-tests:
+    name: Shell, Plugin & Hook Tests (Ubuntu)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Lint shell scripts (ShellCheck)
+        run: |
+          command -v shellcheck >/dev/null || (sudo apt-get update && sudo apt-get install -y shellcheck)
+          shellcheck install.sh scripts/*.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run OpenCode plugin tests
+        run: make test-opencode
+
+      - name: Run Pi extension tests
+        run: make test-pi
+
+      - name: Run Antigravity hook installer tests
+        run: make test-agy
+
+      - name: Run Claude Code hook installer tests
+        run: make test-claude
+
+      - name: Run Codex hook installer and E2E harness tests
+        run: make test-codex
+
   build-and-test:
     name: Format, Lint, Test & Build (macOS)
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Checkout
@@ -37,33 +74,8 @@ jobs:
       - name: Check formatting & lint (swift format)
         run: swift format lint --strict --configuration .swift-format -r Sources Tests
 
-      - name: Lint shell scripts (ShellCheck)
-        run: |
-          command -v shellcheck >/dev/null || brew install shellcheck
-          shellcheck install.sh scripts/*.sh
-
       - name: Run tests with coverage
         run: ./scripts/test.sh --coverage
-
-      - name: Set up Node.js for OpenCode plugin tests
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Run OpenCode plugin tests
-        run: make test-opencode
-
-      - name: Run Pi extension tests
-        run: node --test Tests/run-pi-tests.ts
-
-      - name: Run Antigravity hook installer tests
-        run: python3 Tests/test_agy_hooks.py
-
-      - name: Run Claude Code hook installer tests
-        run: python3 Tests/test_claude_hooks.py
-
-      - name: Run Codex hook installer and E2E harness tests
-        run: make test-codex
 
       - name: Build AgentStatus.app and CLI
         run: ./scripts/build-app.sh
@@ -78,7 +90,7 @@ jobs:
   e2e:
     name: E2E (${{ matrix.agent }})
     needs: build-and-test
-    runs-on: macos-latest
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
