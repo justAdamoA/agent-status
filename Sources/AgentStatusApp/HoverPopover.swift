@@ -25,6 +25,7 @@ final class HoverPopoverCoordinator {
     private let onShowLight: (LightStatus, Int) -> Void
     private let onShowWorking: () -> Void
     private let onHide: () -> Void
+    private let scheduleAfter: (TimeInterval, DispatchWorkItem) -> Void
 
     init(
         hideDelay: TimeInterval = 0.18,
@@ -32,7 +33,10 @@ final class HoverPopoverCoordinator {
         hasWorkingSessions: @escaping () -> Bool,
         onShowLight: @escaping (LightStatus, Int) -> Void,
         onShowWorking: @escaping () -> Void,
-        onHide: @escaping () -> Void
+        onHide: @escaping () -> Void,
+        scheduleAfter: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, item in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        }
     ) {
         self.hideDelay = hideDelay
         self.workingSwitchDelay = workingSwitchDelay
@@ -40,6 +44,7 @@ final class HoverPopoverCoordinator {
         self.onShowLight = onShowLight
         self.onShowWorking = onShowWorking
         self.onHide = onHide
+        self.scheduleAfter = scheduleAfter
     }
 
     func hoverLight(_ status: LightStatus, index: Int, hovering: Bool) {
@@ -124,7 +129,7 @@ final class HoverPopoverCoordinator {
             self.dismissImmediately()
         }
         hideWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + hideDelay, execute: item)
+        scheduleAfter(hideDelay, item)
     }
 
     private func scheduleWorkingSwitch() {
@@ -143,7 +148,7 @@ final class HoverPopoverCoordinator {
             }
         }
         workingSwitchWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + workingSwitchDelay, execute: item)
+        scheduleAfter(workingSwitchDelay, item)
     }
 }
 

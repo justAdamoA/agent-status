@@ -1032,6 +1032,21 @@ final class TestRunner {
         var shownLights: [LightStatus] = []
         var workingShows = 0
         var hides = 0
+        var now: TimeInterval = 0
+        var scheduled: [(fireAt: TimeInterval, item: DispatchWorkItem)] = []
+
+        func advance(by delta: TimeInterval) {
+            now += delta
+            while let due = scheduled.enumerated()
+                .filter({ $0.element.fireAt <= now })
+                .min(by: { $0.element.fireAt < $1.element.fireAt })
+            {
+                scheduled.remove(at: due.offset)
+                if !due.element.item.isCancelled {
+                    due.element.item.perform()
+                }
+            }
+        }
 
         let coordinator = HoverPopoverCoordinator(
             hideDelay: 0.04,
@@ -1039,7 +1054,10 @@ final class TestRunner {
             hasWorkingSessions: { hasWorking },
             onShowLight: { status, _ in shownLights.append(status) },
             onShowWorking: { workingShows += 1 },
-            onHide: { hides += 1 }
+            onHide: { hides += 1 },
+            scheduleAfter: { delay, item in
+                scheduled.append((fireAt: now + delay, item: item))
+            }
         )
 
         // 1. Hovering a lit LED, moving across housing, and entering the light popover keeps it open
@@ -1051,10 +1069,10 @@ final class TestRunner {
         assertEqual(coordinator.visibleCard, .light(.done), "leaving Done onto housing does not immediately switch")
         assertEqual(workingShows, 0, "working card not shown immediately on LED exit")
 
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        advance(by: 0.02)
         coordinator.hoverHousing(false)
         coordinator.hoverCard(true)
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        advance(by: 0.10)
         assertEqual(coordinator.visibleCard, .light(.done), "entering Done card cancels working switch and hide")
         assertEqual(workingShows, 0, "working card never hijacked Done card")
         assertEqual(hides, 0, "Done card stayed visible while pointer in card")
@@ -1062,16 +1080,16 @@ final class TestRunner {
         // 2. Moving from Done card back onto housing and staying there switches to Working after delay
         coordinator.hoverCard(false)
         coordinator.hoverHousing(true)
-        try? await Task.sleep(nanoseconds: 55_000_000)
+        advance(by: 0.055)
         assertEqual(hides, 0, "returning to housing cancels pending card hide")
         assertEqual(coordinator.visibleCard, .light(.done), "still waiting for switch delay before showing Working")
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        advance(by: 0.05)
         assertEqual(coordinator.visibleCard, .working, "staying on housing switches to Working after delay")
         assertEqual(workingShows, 1, "working card shown once after switch delay")
 
         // 3. Leaving housing hides Working after hideDelay
         coordinator.hoverHousing(false)
-        try? await Task.sleep(nanoseconds: 70_000_000)
+        advance(by: 0.07)
         assertEqual(coordinator.visibleCard, nil, "leaving housing hides Working card")
         assertEqual(hides, 1, "onHide called once")
 
@@ -1091,7 +1109,7 @@ final class TestRunner {
         coordinator.hoverLight(.done, index: 0, hovering: true)
         coordinator.hoverLight(.done, index: 0, hovering: false)
         hasWorking = false
-        try? await Task.sleep(nanoseconds: 110_000_000)
+        advance(by: 0.11)
         assertEqual(coordinator.visibleCard, nil, "pending switch hides instead of sticking when working ends")
         assertEqual(workingShows, 2, "no empty working card shown after sessions ended")
         assertEqual(hides, 3, "onHide called when pending switch sees no working sessions")
