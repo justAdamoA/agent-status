@@ -2,20 +2,6 @@ import AgentStatusCore
 import Carbon
 import Foundation
 
-enum HotkeyOrder: String, CaseIterable, Identifiable {
-    case latestFirst
-    case earliestFirst
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .latestFirst: return "Latest → Earliest"
-        case .earliestFirst: return "Earliest → Latest"
-        }
-    }
-}
-
 /// Registers global macOS hotkeys via Carbon (`RegisterEventHotKey`), requiring no Accessibility permissions.
 @MainActor
 final class HotKeyManager {

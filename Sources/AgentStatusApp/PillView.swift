@@ -146,6 +146,20 @@ enum LightGlowStyle: String, CaseIterable, Identifiable {
     }
 }
 
+enum HotkeyOrder: String, CaseIterable, Identifiable {
+    case latestFirst
+    case earliestFirst
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .latestFirst: return "Latest → Earliest"
+        case .earliestFirst: return "Earliest → Latest"
+        }
+    }
+}
+
 enum WidgetTheme: String, CaseIterable, Identifiable {
     case dark
     case light
