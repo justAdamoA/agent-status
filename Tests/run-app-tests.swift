@@ -784,6 +784,20 @@ final class TestRunner {
 
         var triggered: [LightStatus] = []
         let manager = HotKeyManager { triggered.append($0) }
+        defer { manager.stop() }
+
+        assertEqual(manager.isActive, false, "HotKeyManager inactive before start")
+        manager.start()
+        assertEqual(manager.isActive, true, "HotKeyManager active after start")
+        // Starting again is idempotent (re-registers cleanly without leaking)
+        manager.start()
+        assertEqual(manager.isActive, true, "HotKeyManager remains active after repeated start")
+        manager.stop()
+        assertEqual(manager.isActive, false, "HotKeyManager inactive after stop")
+        // Stopping again is a safe no-op
+        manager.stop()
+        assertEqual(manager.isActive, false, "HotKeyManager remains inactive after repeated stop")
+
         for binding in HotKeyManager.bindings {
             assertEqual(HotKeyManager.status(forHotKeyID: binding.id), binding.status, "ID maps to status")
             manager.handleHotKey(id: binding.id)
