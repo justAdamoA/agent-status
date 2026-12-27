@@ -163,9 +163,17 @@ class Ctx:
 
     @contextlib.contextmanager
     def tui(self, prompt: str, *, focus: dict[str, str] | None = None, session_id: str | None = None) -> Iterator[PtySession]:
-        args = [self.binary, "--server", self.server_url]
+        # TUI startup sometimes selects an unavailable built-in model; pin the session before submitting -p.
+        provider, model_id = MODEL.split("/", 1)
+        model = {"providerID": provider, "id": model_id}
         if session_id:
-            args += ["--session", session_id.removeprefix("opencode:")]
+            session_id = session_id.removeprefix("opencode:")
+            self.api("post", f"/api/session/{session_id}/model", {"model": model})
+        else:
+            session_id = self.api("post", "/api/session", {
+                "model": model, "location": {"directory": str(self.workspace)},
+            })["data"]["id"]
+        args = [self.binary, "--server", self.server_url, "--session", session_id]
         if prompt:
             args += ["-p", prompt]
         with PtySession(args + [str(self.workspace)], cwd=self.workspace, env=dict(self.env, **(focus or FOCUS_ENV))) as pty:
@@ -175,7 +183,10 @@ class Ctx:
                 self.stdout += pty.output
 
     def wait_status(self, status: str, timeout: float = 15.0) -> None:
-        require(self.recorder.wait_for(lambda ev: has_status(ev, status), timeout), f"no set({status}); got {reqs(self.recorder.events)}")
+        require(
+            self.recorder.wait_for(lambda ev: has_status(ev, status), timeout),
+            f"no set({status}); served={self.mock.served} got {reqs(self.recorder.events)}",
+        )
 
     def cancel(self, pty: PtySession) -> None:
         pty.send("\x1b")  # Esc (double-Esc cancels in OpenCode TUI)

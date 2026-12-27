@@ -12,7 +12,7 @@ import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
@@ -120,6 +120,36 @@ class MockTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_tui_pins_model_before_starting_new_or_existing_session(self):
+        for existing in (None, "opencode:ses_existing"):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
+                workspace = Path(tmp)
+                ctx = suite.Ctx("opencode", workspace, {}, None, None, "http://127.0.0.1:4096")
+                with patch.object(ctx, "api", return_value={"data": {"id": "ses_created"}}) as api, \
+                     patch.object(suite, "PtySession") as pty:
+                    timeline = MagicMock()
+                    timeline.attach_mock(api, "api")
+                    timeline.attach_mock(pty, "pty")
+                    pty.return_value.__enter__.return_value.output = "TUI output"
+                    with ctx.tui("Ask color", session_id=existing):
+                        pass
+                    model = {"providerID": "e2e", "id": "mock-model"}
+                    expected = call.api("post", "/api/session/ses_existing/model", {"model": model}) if existing else \
+                        call.api("post", "/api/session", {"model": model, "location": {"directory": str(workspace)}})
+                    self.assertEqual(timeline.mock_calls[0], expected)
+                    session = "ses_existing" if existing else "ses_created"
+                    self.assertEqual(pty.call_args.args[0], ["opencode", "--server", ctx.server_url,
+                        "--session", session, "-p", "Ask color", str(workspace)])
+                    self.assertEqual(ctx.stdout, "TUI output")
+
+    def test_tui_model_selection_failure_does_not_start_an_unpinned_session(self):
+        ctx = suite.Ctx("opencode", Path("/workspace"), {}, None, None, "http://127.0.0.1:4096")
+        with patch.object(ctx, "api", side_effect=AssertionError("mock model unavailable")), \
+             patch.object(suite, "PtySession") as pty, self.assertRaisesRegex(AssertionError, "mock model unavailable"):
+            with ctx.tui("Ask color"):
+                pass
+        pty.assert_not_called()
+
     def test_startup_failure_preserves_server_logs(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
