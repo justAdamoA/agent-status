@@ -130,7 +130,9 @@ class RunnerTests(unittest.TestCase):
                     timeline = MagicMock()
                     timeline.attach_mock(api, "api")
                     timeline.attach_mock(pty, "pty")
-                    pty.return_value.__enter__.return_value.output = "TUI output"
+                    terminal = pty.return_value.__enter__.return_value
+                    terminal.output = "TUI output"
+                    terminal.wait_for_output.return_value = True
                     with ctx.tui("Ask color", session_id=existing):
                         pass
                     model = {"providerID": "e2e", "id": "mock-model"}
@@ -139,8 +141,47 @@ class RunnerTests(unittest.TestCase):
                     self.assertEqual(timeline.mock_calls[0], expected)
                     session = "ses_existing" if existing else "ses_created"
                     self.assertEqual(pty.call_args.args[0], ["opencode", "--server", ctx.server_url,
-                        "--session", session, "-p", "Ask color", str(workspace)])
+                        "--session", session, str(workspace)])
+                    timeline.assert_has_calls([
+                        call.pty().__enter__().wait_for_output("E2E"),
+                        call.api("post", f"/api/session/{session}/prompt", {"text": "Ask color"}),
+                    ])
+                    self.assertEqual(api.call_count, 2)
+                    terminal.send.assert_not_called()
                     self.assertEqual(ctx.stdout, "TUI output")
+
+    def test_tui_submits_once_after_delayed_split_readiness_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            binary = path / "opencode"
+            binary.write_text(f"#!{sys.executable}\n" + """
+import os, time
+os.write(1, b'Build: E')
+time.sleep(0.2)
+os.write(1, b'2E\\x1b[37;18Hmock\\n')
+time.sleep(10)
+""")
+            binary.chmod(0o755)
+            ctx = suite.Ctx(str(binary), path, dict(os.environ), None, None, "http://127.0.0.1:4096")
+            with patch.object(ctx, "api", return_value={"data": {"id": "ses_created"}}) as api:
+                with ctx.tui("Ask color") as pty:
+                    self.assertIn("E2E", pty.output)
+                    self.assertEqual(api.call_count, 2)
+                    self.assertEqual(api.call_args, call("post", "/api/session/ses_created/prompt", {"text": "Ask color"}))
+
+    def test_tui_readiness_failure_preserves_output_without_submitting(self):
+        ctx = suite.Ctx("opencode", Path("/workspace"), {}, None, None, "http://127.0.0.1:4096")
+        with patch.object(ctx, "api", return_value={"data": {"id": "ses_created"}}) as api, \
+             patch.object(suite, "PtySession") as pty:
+            terminal = pty.return_value.__enter__.return_value
+            terminal.output = "startup output"
+            terminal.wait_for_output.return_value = False
+            with self.assertRaisesRegex(AssertionError, "TUI never displayed the mock model"):
+                with ctx.tui("Ask color"):
+                    self.fail("scenario started before TUI was ready")
+            self.assertEqual(api.call_count, 1)
+            self.assertEqual(ctx.stdout, "startup output")
+            pty.return_value.__exit__.assert_called_once()
 
     def test_tui_model_selection_failure_does_not_start_an_unpinned_session(self):
         ctx = suite.Ctx("opencode", Path("/workspace"), {}, None, None, "http://127.0.0.1:4096")

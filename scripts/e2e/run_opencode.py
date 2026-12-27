@@ -163,7 +163,7 @@ class Ctx:
 
     @contextlib.contextmanager
     def tui(self, prompt: str, *, focus: dict[str, str] | None = None, session_id: str | None = None) -> Iterator[PtySession]:
-        # TUI startup sometimes selects an unavailable built-in model; pin the session before submitting -p.
+        # TUI startup sometimes selects an unavailable built-in model; pin the session before submitting a prompt.
         provider, model_id = MODEL.split("/", 1)
         model = {"providerID": provider, "id": model_id}
         if session_id:
@@ -174,10 +174,13 @@ class Ctx:
                 "model": model, "location": {"directory": str(self.workspace)},
             })["data"]["id"]
         args = [self.binary, "--server", self.server_url, "--session", session_id]
-        if prompt:
-            args += ["-p", prompt]
         with PtySession(args + [str(self.workspace)], cwd=self.workspace, env=dict(self.env, **(focus or FOCUS_ENV))) as pty:
             try:
+                # -p can leave an unsubmitted draft on slow startup; submit through the API after the TUI mounts.
+                # Match one word of "E2E mock": the renderer can put cursor-position escapes between words.
+                require(pty.wait_for_output("E2E"), "TUI never displayed the mock model")
+                if prompt:
+                    self.api("post", f"/api/session/{session_id}/prompt", {"text": prompt})
                 yield pty
             finally:
                 self.stdout += pty.output
