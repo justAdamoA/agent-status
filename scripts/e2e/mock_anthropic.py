@@ -17,6 +17,12 @@ class AnthropicResponse:
     error_type: Optional[str] = None
     error_message: Optional[str] = None
     hold_seconds: float = 0.0
+    prompt_contains: Optional[str] = None
+
+
+def request_user_text(request: dict[str, Any]) -> str:
+    messages = request.get("messages") or []
+    return json.dumps([m for m in messages if isinstance(m, dict) and m.get("role") == "user"])
 
 
 def text_response(text: str) -> AnthropicResponse:
@@ -74,12 +80,14 @@ class MockAnthropicServer:
             time.sleep(0.05)
         return False
 
-    def _pop_response(self) -> tuple[int, AnthropicResponse]:
+    def _pop_response(self, request: Optional[dict[str, Any]] = None) -> tuple[int, AnthropicResponse]:
+        user_text = request_user_text(request or {})
         with self._lock:
             self._counter += 1
             idx = self._counter
-            if self._queue:
-                return idx, self._queue.pop(0)
+            for i, spec in enumerate(self._queue):
+                if spec.prompt_contains is None or spec.prompt_contains in user_text:
+                    return idx, self._queue.pop(i)
         return idx, error_response(500, "api_error", "Mock queue exhausted: unexpected extra request")
 
     def start(self) -> None:
@@ -114,7 +122,7 @@ class MockAnthropicServer:
                     idx = 0
                     spec = text_response("ok")
                 else:
-                    idx, spec = parent._pop_response()
+                    idx, spec = parent._pop_response(req_json)
                 if spec.status != 200 or spec.error_type is not None:
                     self.send_response(spec.status)
                     self.send_header("Content-Type", "application/json")

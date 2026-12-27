@@ -34,6 +34,7 @@ from common import (  # noqa: E402
     resolve_cli,
 )
 from mock_anthropic import (  # noqa: E402
+    AnthropicResponse,
     MockAnthropicServer,
     error_response,
     slow_text_response,
@@ -366,8 +367,17 @@ def scenario_permission_denied(ctx: Ctx) -> Outcome:
 def scenario_subagent_no_early_done(ctx: Ctx) -> Outcome:
     ctx.mock.set_responses(
         [
-            tool_use_response("Agent", {"description": "Greeter", "prompt": "Say hi", "subagent_type": "general-purpose"}),
-            text_response("Subagent done."),  # the subagent's own turn
+            tool_use_response(
+                "Agent",
+                {
+                    "description": "Greeter",
+                    "prompt": "E2E_CHILD_REQUEST: Say hi",
+                    "subagent_type": "general-purpose",
+                    "run_in_background": True,
+                },
+            ),
+            AnthropicResponse(text="Subagent done.", hold_seconds=1.5, prompt_contains="E2E_CHILD_REQUEST"),
+            text_response("Waiting for subagent."),
             text_response("Main finished."),
         ]
     )
@@ -380,7 +390,7 @@ def scenario_subagent_no_early_done(ctx: Ctx) -> Outcome:
         conv_ids = {r.get("conversationId") for r in items}
         served = ctx.mock.served
         ok = (
-            served == 3
+            served == 4
             and len(sets) == 1
             and sets[0].get("status") == "done"
             and "Main finished." in (sets[0].get("detail") or "")
@@ -388,7 +398,7 @@ def scenario_subagent_no_early_done(ctx: Ctx) -> Outcome:
             and len(conv_ids) == 1
         )
         msg = (
-            "subagent ran (3 model turns), exactly one set(done) at the very end, one conversationId"
+            "subagent ran (4 model turns), root stayed Working, exactly one set(done) at the very end, one conversationId"
             if ok
             else f"served={served} sets={[(s.get('status'), s.get('detail')) for s in sets]} "
             f"conv_ids={len(conv_ids)} events={brief(items)}"
