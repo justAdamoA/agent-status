@@ -6,6 +6,12 @@ final class SocketServer: @unchecked Sendable {
     private let socketPath: String
     private let handler: @Sendable (IPCRequest) async -> IPCResponse
     private let queue = DispatchQueue(label: "com.justadamoa.agent-status.socket", qos: .userInteractive)
+    private let clientQueue = DispatchQueue(
+        label: "com.justadamoa.agent-status.socket.clients",
+        qos: .userInteractive,
+        attributes: .concurrent
+    )
+    private let clientSemaphore: DispatchSemaphore
     private var serverFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private var running = false
@@ -14,22 +20,46 @@ final class SocketServer: @unchecked Sendable {
 
     init(
         socketPath: String = IPCConstants.socketPath,
+        maxConcurrentClients: Int = 8,
         handler: @escaping @Sendable (IPCRequest) async -> IPCResponse
     ) {
         self.socketPath = socketPath
+        self.clientSemaphore = DispatchSemaphore(value: max(1, maxConcurrentClients))
         self.handler = handler
     }
 
     func start() throws {
-        // Ensure parent directory exists with user-only (0700) permissions when outside /tmp
+        // Ensure parent directory exists, is not a symlink, is owned by this user, and has 0700 permissions
         let parentURL = URL(fileURLWithPath: socketPath).deletingLastPathComponent()
         let parentPath = parentURL.path
         if parentPath != "/tmp" && parentPath != "/private/tmp" {
-            try FileManager.default.createDirectory(
-                at: parentURL,
-                withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
-            )
+            var existing = stat()
+            if lstat(parentPath, &existing) == 0 {
+                guard (existing.st_mode & S_IFMT) == S_IFDIR, existing.st_uid == geteuid() else {
+                    throw NSError(
+                        domain: "SocketServer",
+                        code: 2,
+                        userInfo: [NSLocalizedDescriptionKey: "Refusing unsafe socket parent directory"]
+                    )
+                }
+            } else {
+                try FileManager.default.createDirectory(
+                    at: parentURL,
+                    withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: 0o700]
+                )
+                var created = stat()
+                guard lstat(parentPath, &created) == 0,
+                    (created.st_mode & S_IFMT) == S_IFDIR,
+                    created.st_uid == geteuid()
+                else {
+                    throw NSError(
+                        domain: "SocketServer",
+                        code: 2,
+                        userInfo: [NSLocalizedDescriptionKey: "Refusing unsafe socket parent directory"]
+                    )
+                }
+            }
             chmod(parentPath, 0o700)
         }
 
@@ -44,15 +74,19 @@ final class SocketServer: @unchecked Sendable {
         // Prevent SIGPIPE on writes to disconnected clients (inherited by accepted sockets on Darwin)
         UnixSocket.setNoSigPipe(fd)
 
-        guard let bindRes = UnixSocket.withAddress(path: socketPath, { Darwin.bind(fd, $0, $1) }) else {
+        let previousMask = umask(0o177)
+        let bindRes = UnixSocket.withAddress(path: socketPath, { Darwin.bind(fd, $0, $1) })
+        let bindErr = errno
+        umask(previousMask)
+
+        guard let bindRes else {
             Darwin.close(fd)
             throw NSError(
                 domain: "SocketServer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Socket path too long"])
         }
         guard bindRes == 0 else {
-            let err = errno
             Darwin.close(fd)
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(err))
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(bindErr))
         }
 
         // Restrict socket permissions to current user
@@ -136,6 +170,18 @@ final class SocketServer: @unchecked Sendable {
             let clientFD = Darwin.accept(fd, &clientAddr, &clientLen)
             guard clientFD >= 0 else { break }
 
+            // Verify peer runs as our effective user before doing any work
+            guard UnixSocket.isSameEffectiveUser(clientFD) else {
+                Darwin.close(clientFD)
+                continue
+            }
+
+            // Cap concurrent connections so slow/idle clients cannot exhaust threads or FDs
+            guard clientSemaphore.wait(timeout: .now()) == .success else {
+                Darwin.close(clientFD)
+                continue
+            }
+
             // Accepted sockets on Darwin inherit O_NONBLOCK from the listener; restore blocking I/O
             // so SO_RCVTIMEO / SO_SNDTIMEO govern reads and writes.
             let clientFlags = fcntl(clientFD, F_GETFL, 0)
@@ -144,28 +190,46 @@ final class SocketServer: @unchecked Sendable {
             }
 
             let handler = self.handler
-            Task.detached(priority: .userInitiated) {
-                await Self.handleClient(fd: clientFD, handler: handler)
+            let clientQueue = self.clientQueue
+            let semaphore = self.clientSemaphore
+            clientQueue.async {
+                Self.handleClient(
+                    fd: clientFD,
+                    handler: handler,
+                    clientQueue: clientQueue,
+                    semaphore: semaphore
+                )
             }
         }
     }
 
     private static func handleClient(
         fd: Int32,
-        handler: @Sendable (IPCRequest) async -> IPCResponse
-    ) async {
-        defer { Darwin.close(fd) }
-        UnixSocket.configure(fd, timeoutSeconds: 1)
-
-        let line = (try? UnixSocket.readLine(fd, maxBytes: 65_536)) ?? Data()
-        let response: IPCResponse
-        if let request = try? UnixSocket.decode(IPCRequest.self, from: line) {
-            response = await handler(request)
-        } else {
-            response = IPCResponse(ok: false, message: "Malformed JSON request")
+        handler: @escaping @Sendable (IPCRequest) async -> IPCResponse,
+        clientQueue: DispatchQueue,
+        semaphore: DispatchSemaphore
+    ) {
+        func finish(with response: IPCResponse) {
+            if let outData = try? UnixSocket.encodeLine(response) {
+                try? UnixSocket.writeAll(fd, outData)
+            }
+            Darwin.close(fd)
+            semaphore.signal()
         }
-        if let outData = try? UnixSocket.encodeLine(response) {
-            try? UnixSocket.writeAll(fd, outData)
+
+        UnixSocket.configure(fd, timeoutSeconds: 1)
+        let line = (try? UnixSocket.readLine(fd, maxBytes: 65_536)) ?? Data()
+        guard let request = try? UnixSocket.decode(IPCRequest.self, from: line) else {
+            finish(with: IPCResponse(ok: false, message: "Malformed JSON request"))
+            return
+        }
+
+        // Offload blocking socket writes back onto clientQueue so Swift's cooperative pool never blocks on POSIX I/O.
+        Task(priority: .userInitiated) {
+            let response = await handler(request)
+            clientQueue.async {
+                finish(with: response)
+            }
         }
     }
 }

@@ -45,7 +45,7 @@ public enum CodexRolloutReader {
     public static let maximumReadBytes = 1_048_576
 
     public static func metadata(at url: URL, limit: Int = maximumReadBytes) -> CodexRolloutMetadata? {
-        guard limit > 0, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard limit > 0, let handle = JSONLines.openRegularFile(at: url) else { return nil }
         defer { try? handle.close() }
         var buffer = Data()
         while buffer.count < limit {

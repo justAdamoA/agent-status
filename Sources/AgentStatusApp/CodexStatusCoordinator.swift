@@ -14,6 +14,7 @@ final class CodexStatusCoordinator {
     }
     private let store: StatusStore
     private let watchesTranscripts: Bool
+    private let allowedTranscriptRoots: [String]
     private let now: () -> Date
     private var sessions: [String: Session] = [:]
     private var expiredTurns: [String: String] = [:]
@@ -22,9 +23,28 @@ final class CodexStatusCoordinator {
         Task { @MainActor [weak self] in self?.receive(outcome, sessionId: id) }
     }
 
-    init(store: StatusStore, watchesTranscripts: Bool = true, now: @escaping () -> Date = Date.init) {
+    nonisolated static func defaultAllowedTranscriptRoots(
+        env: [String: String] = ProcessInfo.processInfo.environment,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> [URL] {
+        var roots = [homeDirectory.appendingPathComponent(".codex", isDirectory: true)]
+        if let codexHome = env["CODEX_HOME"].nonBlank {
+            roots.append(URL(fileURLWithPath: codexHome, isDirectory: true))
+        }
+        return roots
+    }
+
+    init(
+        store: StatusStore,
+        watchesTranscripts: Bool = true,
+        allowedTranscriptRoots: [URL] = CodexStatusCoordinator.defaultAllowedTranscriptRoots(),
+        now: @escaping () -> Date = Date.init
+    ) {
         self.store = store
         self.watchesTranscripts = watchesTranscripts
+        self.allowedTranscriptRoots = allowedTranscriptRoots.map {
+            $0.resolvingSymlinksInPath().standardizedFileURL.path
+        }
         self.now = now
     }
 
@@ -40,8 +60,9 @@ final class CodexStatusCoordinator {
             {
                 return snapshot()
             }
-            guard let path = event.transcriptPath.nonBlank else { return snapshot() }
-            let url = URL(fileURLWithPath: path)
+            guard let path = event.transcriptPath.nonBlank, let url = validatedTranscriptURL(forPath: path) else {
+                return snapshot()
+            }
             guard let metadata = CodexRolloutReader.metadata(at: url), metadata.sessionId == id,
                 metadata.supportsHookIntegration
             else { return snapshot() }
@@ -62,8 +83,8 @@ final class CodexStatusCoordinator {
         guard var session = sessions[id] else { return snapshot() }
         if event.timestamp >= session.latestEventTime {
             if let path = event.transcriptPath, path != session.url.path {
-                let url = URL(fileURLWithPath: path)
-                guard let metadata = CodexRolloutReader.metadata(at: url), metadata.sessionId == id,
+                guard let url = validatedTranscriptURL(forPath: path),
+                    let metadata = CodexRolloutReader.metadata(at: url), metadata.sessionId == id,
                     metadata.supportsHookIntegration
                 else { return snapshot() }
                 session.url = url
@@ -82,6 +103,18 @@ final class CodexStatusCoordinator {
             watcher.watch(sessionId: id, turnId: turnId, url: session.url)
         }
         return snapshot()
+    }
+
+    private func validatedTranscriptURL(forPath path: String) -> URL? {
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+        guard resolved.pathExtension.lowercased() == "jsonl" else { return nil }
+        let resolvedPath = resolved.path
+        let insideAllowedRoot = allowedTranscriptRoots.contains { root in
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            return resolvedPath.hasPrefix(prefix)
+        }
+        guard insideAllowedRoot else { return nil }
+        return resolved
     }
 
     func receive(_ outcome: CodexTurnOutcome, sessionId id: String) {

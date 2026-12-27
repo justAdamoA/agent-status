@@ -17,7 +17,11 @@ struct E2EStatusServer {
         do {
             let log = try EventLog(path: CommandLine.arguments[2])
             let store = StatusStore(defaults: defaults)
-            let coordinator = CodexStatusCoordinator(store: store)
+            let workDir = URL(fileURLWithPath: CommandLine.arguments[1]).deletingLastPathComponent()
+            let coordinator = CodexStatusCoordinator(
+                store: store,
+                allowedTranscriptRoots: [workDir] + CodexStatusCoordinator.defaultAllowedTranscriptRoots()
+            )
             defer { coordinator.stop() }
             store.onEventAdded = { event in
                 log.write(Record(type: "event_added", event: event))

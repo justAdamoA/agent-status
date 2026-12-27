@@ -4,6 +4,15 @@ import Foundation
 
 @MainActor
 final class StatusStore: ObservableObject {
+    static let maxEventsPerStatus = 100
+    static let maxWorkingSessions = 256
+    static let maxPendingEvents = 256
+    static let maxHookManagedSessionIds = 1024
+    static let maxDelaySeconds: Double = 3600
+    static let maxIdentifierLength = 128
+    static let maxSubtitleLength = 256
+    static let maxDetailLength = 1024
+
     /// UserDefaults keys. Names and stored value formats are persisted, so never rename them.
     private enum Key: String {
         case widgetFormat = "AgentStatus.WidgetFormat"
@@ -74,7 +83,11 @@ final class StatusStore: ObservableObject {
     private var pruneTimer: Timer?
     private var quietModeTimer: DispatchWorkItem?
     private var pendingEvents: [String: DispatchWorkItem] = [:]
+    private var pendingEventOrder: [String] = []
     private var hookManagedSessionIds: Set<String> = []
+    private var hookManagedOrder: [String] = []
+
+    var pendingEventCount: Int { pendingEvents.count }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -236,7 +249,7 @@ final class StatusStore: ObservableObject {
         }
 
         // Session-changing requests mark their conversation as hook-managed so the passive watcher yields.
-        let convId = request.conversationId.nonBlank
+        let convId = Self.truncated(request.conversationId.nonBlank, limit: Self.maxIdentifierLength)
         let marksHookManaged =
             switch request.action {
             case .workingStart, .workingStop: true
@@ -244,7 +257,7 @@ final class StatusStore: ObservableObject {
             case .ping, .status, .clear: false
             }
         if let convId, marksHookManaged {
-            hookManagedSessionIds.insert(convId)
+            recordHookManagedSession(convId)
         }
 
         switch request.action {
@@ -255,8 +268,8 @@ final class StatusStore: ObservableObject {
             return reply()
 
         case .workingStart:
-            let agent = request.agent ?? "agent"
-            let project = request.project ?? "workspace"
+            let agent = Self.truncated(request.agent, limit: Self.maxIdentifierLength) ?? "agent"
+            let project = Self.truncated(request.project, limit: Self.maxIdentifierLength) ?? "workspace"
             let sessionId = convId ?? "\(agent):\(project)"
             startWorking(id: sessionId, agent: agent, project: project, focus: request.focus)
             return reply("working \(sessionId)")
@@ -269,23 +282,23 @@ final class StatusStore: ObservableObject {
             guard let status = request.status else { return IPCResponse(ok: false, message: "Missing status") }
             let event = StatusEvent(
                 status: status,
-                agent: request.agent ?? "agent",
-                project: request.project ?? "workspace",
-                subtitle: request.subtitle,
-                detail: request.detail,
-                conversationId: request.conversationId,
+                agent: Self.truncated(request.agent, limit: Self.maxIdentifierLength) ?? "agent",
+                project: Self.truncated(request.project, limit: Self.maxIdentifierLength) ?? "workspace",
+                subtitle: Self.truncated(request.subtitle, limit: Self.maxSubtitleLength),
+                detail: Self.truncated(request.detail, limit: Self.maxDetailLength),
+                conversationId: convId,
                 focus: request.focus,
                 timestamp: Date()
             )
-            if let delay = request.delaySeconds, delay > 0 {
-                schedulePendingEvent(event, delay: delay)
+            if let delay = request.delaySeconds, delay.isFinite, delay > 0 {
+                schedulePendingEvent(event, delay: min(delay, Self.maxDelaySeconds))
                 return reply("scheduled \(status.rawValue)")
             }
             addEvent(event)
             return reply("set \(status.rawValue)")
 
         case .clear:
-            clear(status: request.status, conversationId: request.conversationId)
+            clear(status: request.status, conversationId: convId)
             return reply("cleared")
         }
     }
@@ -308,6 +321,11 @@ final class StatusStore: ObservableObject {
         }
         let now = Date()
         let existing = workingSessions[id]
+        if existing == nil && workingSessions.count >= Self.maxWorkingSessions,
+            let stalest = workingSessions.min(by: { $0.value.updatedAt < $1.value.updatedAt })?.key
+        {
+            workingSessions.removeValue(forKey: stalest)
+        }
         workingSessions[id] = WorkingSession(
             id: id,
             agent: agent,
@@ -371,6 +389,9 @@ final class StatusStore: ObservableObject {
         }
 
         eventsByStatus[event.status, default: []].insert(event, at: 0)
+        if let count = eventsByStatus[event.status]?.count, count > Self.maxEventsPerStatus {
+            eventsByStatus[event.status]?.removeLast(count - Self.maxEventsPerStatus)
+        }
 
         if !silent {
             onEventAdded?(event)
@@ -406,18 +427,26 @@ final class StatusStore: ObservableObject {
         let key = event.conversationId.nonBlank ?? "\(event.agent):\(event.project)"
         cancelPendingEvents(matchingKey: key)
 
+        while pendingEvents.count >= Self.maxPendingEvents, !pendingEventOrder.isEmpty {
+            let oldestKey = pendingEventOrder.removeFirst()
+            pendingEvents.removeValue(forKey: oldestKey)?.cancel()
+        }
+
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pendingEvents.removeValue(forKey: key)
+            self.pendingEventOrder.removeAll { $0 == key }
             self.addEvent(event)
         }
         pendingEvents[key] = item
+        pendingEventOrder.append(key)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func cancelPendingEvents(matchingKey key: String) {
         if let existing = pendingEvents.removeValue(forKey: key) {
             existing.cancel()
+            pendingEventOrder.removeAll { $0 == key }
         }
     }
 
@@ -426,6 +455,21 @@ final class StatusStore: ObservableObject {
             item.cancel()
         }
         pendingEvents.removeAll()
+        pendingEventOrder.removeAll()
+    }
+
+    private func recordHookManagedSession(_ id: String) {
+        guard !hookManagedSessionIds.contains(id) else { return }
+        if hookManagedSessionIds.count >= Self.maxHookManagedSessionIds, !hookManagedOrder.isEmpty {
+            hookManagedSessionIds.remove(hookManagedOrder.removeFirst())
+        }
+        hookManagedSessionIds.insert(id)
+        hookManagedOrder.append(id)
+    }
+
+    private static func truncated(_ value: String?, limit: Int) -> String? {
+        guard let value else { return nil }
+        return value.count > limit ? String(value.prefix(limit)) : value
     }
 
     @discardableResult

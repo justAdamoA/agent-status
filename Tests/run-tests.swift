@@ -1622,5 +1622,67 @@ do {
     )
 }
 
+// Security hardening tests (Core): Fix 2 (safe regular file open) & Fix 4 (socket path fallback & peer UID)
+do {
+    // Fix 2: JSONLines.openRegularFile / CodexRolloutReader / JSONLines reject non-regular files without blocking
+    let workDir = URL(fileURLWithPath: "/tmp/as-sec-core-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: workDir) }
+
+    let regular = workDir.appendingPathComponent("valid.jsonl")
+    try! Data("{\"type\":\"session_meta\",\"payload\":{\"id\":\"s1\",\"source\":\"cli\"}}\n".utf8).write(to: regular)
+    assertEqual(JSONLines.openRegularFile(at: regular) != nil, true, "openRegularFile accepts regular file")
+    assertNil(JSONLines.openRegularFile(at: workDir), "openRegularFile rejects directory")
+    assertNil(JSONLines.openRegularFile(at: URL(fileURLWithPath: "/dev/zero")), "openRegularFile rejects /dev/zero")
+
+    let fifo = workDir.appendingPathComponent("pipe.jsonl")
+    assertEqual(mkfifo(fifo.path, 0o600), 0, "created test FIFO")
+    assertNil(JSONLines.openRegularFile(at: fifo), "openRegularFile rejects FIFO without blocking")
+    assertNil(CodexRolloutReader.metadata(at: fifo), "CodexRolloutReader.metadata rejects FIFO without blocking")
+    assertEqual(JSONLines.tailRecords(at: fifo, limit: 1024).isEmpty, true, "tailRecords rejects FIFO without blocking")
+
+    // Fix 4: IPCConstants.resolveSocketPath prefers per-user temp dir over bare /tmp when home path is too long
+    let normalHome = URL(fileURLWithPath: "/Users/alice")
+    let tempDir = URL(fileURLWithPath: "/var/folders/xx/abc/T")
+    assertEqual(
+        IPCConstants.resolveSocketPath(env: [:], homeDirectory: normalHome, temporaryDirectory: tempDir, uid: 501),
+        "/Users/alice/Library/Caches/AgentStatus/ipc.sock",
+        "resolveSocketPath uses Caches when under sun_path limit"
+    )
+    assertEqual(
+        IPCConstants.resolveSocketPath(
+            env: ["AGENT_STATUS_SOCKET": "/custom/test.sock"],
+            homeDirectory: normalHome,
+            temporaryDirectory: tempDir,
+            uid: 501
+        ),
+        "/custom/test.sock",
+        "resolveSocketPath respects AGENT_STATUS_SOCKET override"
+    )
+    let longHome = URL(fileURLWithPath: "/Users/" + String(repeating: "a", count: 80))
+    assertEqual(
+        IPCConstants.resolveSocketPath(env: [:], homeDirectory: longHome, temporaryDirectory: tempDir, uid: 501),
+        "/var/folders/xx/abc/T/agent-status-501/ipc.sock",
+        "resolveSocketPath falls back to per-user temp dir instead of bare /tmp"
+    )
+    let longTemp = URL(fileURLWithPath: "/var/folders/" + String(repeating: "t", count: 85))
+    assertEqual(
+        IPCConstants.resolveSocketPath(env: [:], homeDirectory: longHome, temporaryDirectory: longTemp, uid: 501),
+        "/tmp/agent-status-501/ipc.sock",
+        "resolveSocketPath last-resort fallback uses per-user subdir under /tmp"
+    )
+
+    // Fix 4: UnixSocket.isSameEffectiveUser succeeds on connected local AF_UNIX socketpair
+    var fds: [Int32] = [-1, -1]
+    assertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds), 0, "created AF_UNIX socketpair")
+    defer {
+        if fds[0] >= 0 { Darwin.close(fds[0]) }
+        if fds[1] >= 0 { Darwin.close(fds[1]) }
+    }
+    assertEqual(UnixSocket.isSameEffectiveUser(fds[0]), true, "isSameEffectiveUser true for own socketpair end 0")
+    assertEqual(UnixSocket.isSameEffectiveUser(fds[1]), true, "isSameEffectiveUser true for own socketpair end 1")
+    assertEqual(UnixSocket.isSameEffectiveUser(-1), false, "isSameEffectiveUser false for invalid fd")
+}
+
 print("Tests complete: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

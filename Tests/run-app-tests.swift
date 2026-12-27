@@ -1,4 +1,5 @@
 import AgentStatusCore
+import AppKit
 import Darwin
 import Foundation
 
@@ -54,6 +55,10 @@ final class TestRunner {
         await testCodexTranscriptWatcherDelivery()
         await testSocketServerAndIPCClientRoundTrip()
         await testSocketServerEarlyClientDisconnectDoesNotCrash()
+        testAppFocuserSecurityValidationAndNoLaunch()
+        testCodexTranscriptPathSecurity()
+        await testStatusStoreBoundsAndSanitization()
+        await testSocketServerConcurrencyCapAndSymlinkDirRejection()
 
         print("App tests complete: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
@@ -78,7 +83,8 @@ final class TestRunner {
             bytes.append(0x0A)
             try! bytes.write(to: url)
         }
-        let coordinator = CodexStatusCoordinator(store: store, watchesTranscripts: false)
+        let coordinator = CodexStatusCoordinator(
+            store: store, watchesTranscripts: false, allowedTranscriptRoots: [URL(fileURLWithPath: "/tmp")])
         defer { coordinator.stop() }
         _ = store.handle(IPCRequest(action: .set, status: .done, agent: "agy", conversationId: "protected-agy"))
         _ = store.handle(IPCRequest(action: .workingStart, agent: "claude", conversationId: "protected-claude"))
@@ -205,7 +211,8 @@ final class TestRunner {
     private func testCodexTerminalClientFocus() {
         let (store, defaults, suite) = makeIsolatedStore()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let coordinator = CodexStatusCoordinator(store: store, watchesTranscripts: false)
+        let coordinator = CodexStatusCoordinator(
+            store: store, watchesTranscripts: false, allowedTranscriptRoots: [URL(fileURLWithPath: "/tmp")])
         defer { coordinator.stop() }
         let clients: [(String, String, Bool)] = [
             ("vscode", "codex-tui", true),
@@ -251,7 +258,9 @@ final class TestRunner {
         try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         var clock = Date()
-        let coordinator = CodexStatusCoordinator(store: store, watchesTranscripts: false, now: { clock })
+        let coordinator = CodexStatusCoordinator(
+            store: store, watchesTranscripts: false, allowedTranscriptRoots: [URL(fileURLWithPath: "/tmp")],
+            now: { clock })
         defer { coordinator.stop() }
         _ = store.handle(IPCRequest(action: .set, status: .done, agent: "agy", conversationId: "protected-agy"))
         func send(_ name: String, id: Int, turn: String = "old", tool: String? = nil) {
@@ -326,7 +335,7 @@ final class TestRunner {
             bytes.append(0x0A)
         }
         try! bytes.write(to: url)
-        let coordinator = CodexStatusCoordinator(store: store)
+        let coordinator = CodexStatusCoordinator(store: store, allowedTranscriptRoots: [URL(fileURLWithPath: "/tmp")])
         defer { coordinator.stop() }
         var added = 0
         store.onEventAdded = { _ in added += 1 }
@@ -782,7 +791,7 @@ final class TestRunner {
         let sockDir = "/tmp/as-test-\(UUID().uuidString.prefix(8))"
         let sockPath = "\(sockDir)/ipc.sock"
         defer { try? FileManager.default.removeItem(atPath: sockDir) }
-        let coordinator = CodexStatusCoordinator(store: store)
+        let coordinator = CodexStatusCoordinator(store: store, allowedTranscriptRoots: [URL(fileURLWithPath: "/tmp")])
         defer { coordinator.stop() }
         let server = SocketServer(socketPath: sockPath) { request in
             await MainActor.run {
@@ -1113,6 +1122,274 @@ final class TestRunner {
         assertEqual(coordinator.visibleCard, nil, "pending switch hides instead of sticking when working ends")
         assertEqual(workingShows, 2, "no empty working card shown after sessions ended")
         assertEqual(hides, 3, "onHide called when pending switch sees no working sessions")
+    }
+
+    // Fix 1 & Fix 5: AppFocuser argument validation, "--" separator, and no cold app launch
+    private func testAppFocuserSecurityValidationAndNoLaunch() {
+        // Fix 1: iTerm2 UUID extraction + validation + "--" separator before user data
+        let validArgs = AppFocuser.itermOSAScriptArguments(uuid: "w0t2p0:024413B9-A194-4507-A9DF-5B882B24159D")
+        assertEqual(validArgs?.count, 4, "valid iTerm osascript args count")
+        assertEqual(validArgs?[0], "-e", "iTerm osascript starts with -e")
+        assertEqual(validArgs?[2], "--", "iTerm osascript separates options with -- before uuid")
+        assertEqual(validArgs?[3], "024413B9-A194-4507-A9DF-5B882B24159D", "iTerm osascript passes extracted uuid")
+
+        assertNil(AppFocuser.itermOSAScriptArguments(uuid: "-eproperty p : 1"), "rejects leading-dash iTerm uuid")
+        assertNil(
+            AppFocuser.itermOSAScriptArguments(uuid: "w0t0p0:-eproperty p : 1"),
+            "rejects leading-dash iTerm uuid after colon")
+        assertNil(AppFocuser.itermOSAScriptArguments(uuid: "abc\ndef"), "rejects newline in iTerm uuid")
+        assertNil(AppFocuser.itermOSAScriptArguments(uuid: "abc def"), "rejects spaces in iTerm uuid")
+        assertNil(AppFocuser.itermOSAScriptArguments(uuid: ""), "rejects empty iTerm uuid")
+        assertNil(
+            AppFocuser.itermOSAScriptArguments(uuid: String(repeating: "a", count: 129)),
+            "rejects overly long iTerm uuid")
+
+        // Fix 1: tmux pane validation
+        assertEqual(
+            AppFocuser.tmuxCommandArguments(for: "%42"),
+            [["select-window", "-t", "%42"], ["select-pane", "-t", "%42"]],
+            "accepts valid tmux pane id")
+        assertNil(AppFocuser.tmuxCommandArguments(for: "-L"), "rejects flag-like tmux pane")
+        assertNil(AppFocuser.tmuxCommandArguments(for: "42"), "rejects tmux pane missing % prefix")
+        assertNil(AppFocuser.tmuxCommandArguments(for: "%"), "rejects tmux pane missing digits")
+        assertNil(AppFocuser.tmuxCommandArguments(for: "%1;id"), "rejects non-numeric tmux pane suffix")
+
+        // Fix 5: activateApp only activates already-running apps and never cold-launches closed ones
+        assertEqual(AppFocuser.activateApp(bundleId: ""), false, "activateApp rejects empty bundleId")
+        assertEqual(AppFocuser.activateApp(bundleId: "bad id"), false, "activateApp rejects invalid bundleId")
+        assertEqual(
+            AppFocuser.activateApp(bundleId: "com.justadamoa.definitely-not-running-app"),
+            false,
+            "activateApp returns false when app is not running")
+        // Verify even an installed system app that isn't running is NOT launched
+        let installedClosedCandidates = [
+            "com.apple.Chess",
+            "com.apple.Stickies",
+            "com.apple.grapher",
+            "com.apple.VoiceOverUtility",
+        ]
+        if let candidate = installedClosedCandidates.first(where: {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+                && NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
+        }) {
+            assertEqual(
+                AppFocuser.activateApp(bundleId: candidate),
+                false,
+                "activateApp does not launch installed non-running app \(candidate)")
+            assertEqual(
+                NSRunningApplication.runningApplications(withBundleIdentifier: candidate).isEmpty,
+                true,
+                "non-running app \(candidate) stays closed after activateApp")
+        }
+    }
+
+    // Fix 2: CodexStatusCoordinator transcript path root enforcement & non-blocking FIFO rejection
+    private func testCodexTranscriptPathSecurity() {
+        let (store, defaults, suite) = makeIsolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let base = URL(fileURLWithPath: "/tmp/as-codex-sec-\(UUID().uuidString)")
+        let allowedRoot = base.appendingPathComponent("allowed", isDirectory: true)
+        let outsideDir = base.appendingPathComponent("outside", isDirectory: true)
+        try! FileManager.default.createDirectory(at: allowedRoot, withIntermediateDirectories: true)
+        try! FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        func writeMeta(at url: URL, id: String) {
+            let line = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"\(id)\",\"source\":\"cli\"}}\n"
+            try! Data(line.utf8).write(to: url)
+        }
+
+        let validFile = allowedRoot.appendingPathComponent("rollout.jsonl")
+        let nonJsonl = allowedRoot.appendingPathComponent("rollout.txt")
+        let outsideFile = outsideDir.appendingPathComponent("outside.jsonl")
+        let escapeLink = allowedRoot.appendingPathComponent("escape.jsonl")
+        let fifoFile = allowedRoot.appendingPathComponent("fifo.jsonl")
+        writeMeta(at: validFile, id: "sec-ok")
+        writeMeta(at: nonJsonl, id: "sec-ext")
+        writeMeta(at: outsideFile, id: "sec-out")
+        try! FileManager.default.createSymbolicLink(at: escapeLink, withDestinationURL: outsideFile)
+        assertEqual(mkfifo(fifoFile.path, 0o600), 0, "created FIFO inside allowed root")
+
+        func promptReq(id: String, path: String) -> IPCRequest {
+            CodexHookProcessor.process(
+                payloadData: try! JSONSerialization.data(withJSONObject: [
+                    "hook_event_name": "UserPromptSubmit",
+                    "session_id": id,
+                    "turn_id": "t1",
+                    "transcript_path": path,
+                ]))!
+        }
+
+        // Default coordinator rejects files outside ~/.codex (such as /tmp)
+        let defaultCoordinator = CodexStatusCoordinator(store: store, watchesTranscripts: false)
+        defer { defaultCoordinator.stop() }
+        _ = defaultCoordinator.handle(promptReq(id: "sec-out", path: outsideFile.path))
+        assertNil(store.workingSessions["sec-out"], "default CodexStatusCoordinator rejects /tmp transcript")
+
+        // Scoped coordinator enforces allowed root, .jsonl extension, symlink resolution, and regular files
+        let scoped = CodexStatusCoordinator(
+            store: store, watchesTranscripts: false, allowedTranscriptRoots: [allowedRoot])
+        defer { scoped.stop() }
+
+        _ = scoped.handle(promptReq(id: "sec-out", path: outsideFile.path))
+        assertNil(store.workingSessions["sec-out"], "rejects transcript outside allowed root")
+
+        _ = scoped.handle(promptReq(id: "sec-out", path: escapeLink.path))
+        assertNil(store.workingSessions["sec-out"], "rejects symlink escaping allowed root")
+
+        _ = scoped.handle(promptReq(id: "sec-ext", path: nonJsonl.path))
+        assertNil(store.workingSessions["sec-ext"], "rejects non-jsonl transcript")
+
+        _ = scoped.handle(promptReq(id: "sec-fifo", path: fifoFile.path))
+        assertNil(store.workingSessions["sec-fifo"], "rejects FIFO inside allowed root without hanging")
+
+        _ = scoped.handle(promptReq(id: "sec-ok", path: validFile.path))
+        assertEqual(store.workingSessions["sec-ok"] != nil, true, "accepts valid regular jsonl inside allowed root")
+    }
+
+    // Fix 3: StatusStore caps & input sanitization
+    private func testStatusStoreBoundsAndSanitization() async {
+        let (store, defaults, suite) = makeIsolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // Cap events per status
+        for i in 0..<(StatusStore.maxEventsPerStatus + 25) {
+            _ = store.handle(
+                IPCRequest(action: .set, status: .done, agent: "agy", project: "p", conversationId: "ev-\(i)"))
+        }
+        assertEqual(
+            store.events(for: .done).count,
+            StatusStore.maxEventsPerStatus,
+            "eventsByStatus capped at maxEventsPerStatus")
+        assertEqual(
+            store.events(for: .done).first?.conversationId,
+            "ev-\(StatusStore.maxEventsPerStatus + 24)",
+            "newest event retained when capped")
+
+        // Cap workingSessions
+        for i in 0..<(StatusStore.maxWorkingSessions + 20) {
+            _ = store.handle(
+                IPCRequest(action: .workingStart, agent: "agy", project: "p", conversationId: "w-\(i)"))
+        }
+        assertEqual(
+            store.workingSessions.count,
+            StatusStore.maxWorkingSessions,
+            "workingSessions capped at maxWorkingSessions")
+
+        // Cap pendingEvents & reject non-finite / clamp excessive delaySeconds
+        _ = store.handle(
+            IPCRequest(
+                action: .set, status: .approval, agent: "agy", project: "p",
+                conversationId: "nan-delay", delaySeconds: .nan))
+        assertEqual(store.isLit(.approval), true, "NaN delay does not schedule invalid timer and fires immediately")
+        _ = store.handle(IPCRequest(action: .clear))
+
+        for i in 0..<(StatusStore.maxPendingEvents + 20) {
+            _ = store.handle(
+                IPCRequest(
+                    action: .set, status: .approval, agent: "agy", project: "p",
+                    conversationId: "pend-\(i)", delaySeconds: 999_999))
+        }
+        assertEqual(
+            store.pendingEventCount,
+            StatusStore.maxPendingEvents,
+            "pendingEvents capped at maxPendingEvents")
+        _ = store.handle(IPCRequest(action: .clear))
+
+        // Truncate overly long strings on IPC ingest
+        let huge = String(repeating: "x", count: 5000)
+        _ = store.handle(
+            IPCRequest(
+                action: .set,
+                status: .question,
+                agent: huge,
+                project: huge,
+                subtitle: huge,
+                detail: huge,
+                conversationId: huge
+            ))
+        let event = store.events(for: .question).first
+        assertEqual(event?.agent.count, StatusStore.maxIdentifierLength, "agent truncated to maxIdentifierLength")
+        assertEqual(event?.project.count, StatusStore.maxIdentifierLength, "project truncated to maxIdentifierLength")
+        assertEqual(
+            event?.conversationId?.count,
+            StatusStore.maxIdentifierLength,
+            "conversationId truncated to maxIdentifierLength")
+        assertEqual(event?.subtitle?.count, StatusStore.maxSubtitleLength, "subtitle truncated to maxSubtitleLength")
+        assertEqual(event?.detail?.count, StatusStore.maxDetailLength, "detail truncated to maxDetailLength")
+    }
+
+    // Fix 3 & Fix 4: SocketServer bounded concurrency (no cooperative-pool starvation) & symlink parent dir rejection
+    private func testSocketServerConcurrencyCapAndSymlinkDirRejection() async {
+        let baseDir = "/tmp/as-sec-sock-\(UUID().uuidString.prefix(8))"
+        try! FileManager.default.createDirectory(atPath: baseDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: baseDir) }
+
+        // Fix 4: Reject symlink parent directory
+        let realTarget = "\(baseDir)/real"
+        let symlinkDir = "\(baseDir)/link"
+        try! FileManager.default.createDirectory(atPath: realTarget, withIntermediateDirectories: true)
+        try! FileManager.default.createSymbolicLink(atPath: symlinkDir, withDestinationPath: realTarget)
+        let badServer = SocketServer(socketPath: "\(symlinkDir)/ipc.sock") { _ in IPCResponse(ok: true) }
+        var symlinkRejected = false
+        do {
+            try badServer.start()
+            badServer.stop()
+        } catch {
+            symlinkRejected = true
+        }
+        assertEqual(symlinkRejected, true, "SocketServer.start rejects symlink parent directory")
+
+        // Fix 3: Cap concurrent client connections & reject excess connections promptly
+        let sockPath = "\(realTarget)/ipc.sock"
+        let server = SocketServer(socketPath: sockPath, maxConcurrentClients: 2) { _ in
+            IPCResponse(ok: true, message: "pong")
+        }
+        do {
+            try server.start()
+        } catch {
+            assertEqual(true, false, "bounded SocketServer.start failed: \(error)")
+            return
+        }
+        defer { server.stop() }
+
+        func connectRaw() -> Int32 {
+            let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+            guard fd >= 0 else { return -1 }
+            let res = UnixSocket.withAddress(path: sockPath) { Darwin.connect(fd, $0, $1) }
+            if res != 0 {
+                Darwin.close(fd)
+                return -1
+            }
+            return fd
+        }
+
+        // Hold both slots open with idle connections (send nothing)
+        let idle1 = connectRaw()
+        let idle2 = connectRaw()
+        assertEqual(idle1 >= 0 && idle2 >= 0, true, "two idle connections accepted up to cap")
+        defer {
+            if idle1 >= 0 { Darwin.close(idle1) }
+            if idle2 >= 0 { Darwin.close(idle2) }
+        }
+        // Give the accept loop a moment to dispatch both idle connections
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        // Third connection should be closed immediately instead of stalling/queuing indefinitely
+        let client = IPCClient(socketPath: sockPath, timeoutSeconds: 2)
+        let start = Date()
+        let thirdResult = await Task.detached { try? client.send(IPCRequest(action: .ping)) }.value
+        let elapsed = Date().timeIntervalSince(start)
+        assertNil(thirdResult, "third connection rejected when concurrency cap (2) is saturated")
+        assertEqual(elapsed < 0.8, true, "excess connection fails immediately without waiting for timeout")
+
+        // Closing the idle connections releases permits so subsequent requests succeed
+        Darwin.close(idle1)
+        Darwin.close(idle2)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        let recovered = await Task.detached { try? client.send(IPCRequest(action: .ping)) }.value
+        assertEqual(recovered?.ok, true, "server accepts new requests once permits are released")
     }
 }
 

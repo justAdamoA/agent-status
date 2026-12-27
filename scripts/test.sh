@@ -61,6 +61,7 @@ swiftc \
     -framework Combine \
     -o "$BUILD_DIR/run-app-tests" \
     "$ROOT_DIR/Sources/AgentStatusApp/StatusStore.swift" \
+    "$ROOT_DIR/Sources/AgentStatusApp/AppFocuser.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/CodexStatusCoordinator.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/CodexTranscriptWatcher.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/SocketServer.swift" \

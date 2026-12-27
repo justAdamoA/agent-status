@@ -22,6 +22,15 @@ public enum UnixSocket {
         }
     }
 
+    /// Returns `true` only when the connected `AF_UNIX` peer runs as the same effective user as this process.
+    public static func isSameEffectiveUser(_ fd: Int32) -> Bool {
+        guard fd >= 0 else { return false }
+        var peerUID: uid_t = 0
+        var peerGID: gid_t = 0
+        guard getpeereid(fd, &peerUID, &peerGID) == 0 else { return false }
+        return peerUID == geteuid()
+    }
+
     /// Prevents SIGPIPE on writes to a disconnected peer (inherited by accepted sockets on Darwin).
     public static func setNoSigPipe(_ fd: Int32) {
         var on: Int32 = 1
