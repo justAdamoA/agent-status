@@ -99,6 +99,7 @@ class FreshInstallTests(AgyInstallerTestCase):
         first = self.hooks_file.read_text(encoding="utf-8")
         result = self.run_installer(str(self.cli))
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("already up to date", result.stdout)
         self.assertEqual(self.hooks_file.read_text(encoding="utf-8"), first)
 
 

@@ -91,43 +91,82 @@ cp -R "$ROOT_DIR/dist/AgentStatus.app" "$HOME/Applications/AgentStatus.app"
 
 # 5. Optional agent hook/extension installation
 INSTALLED_HOOKS=()
+HOOKS_HEADER_PRINTED="no"
+
+log_hook() {
+    if [[ "$HOOKS_HEADER_PRINTED" == "no" ]]; then
+        echo ""
+        echo "Configuring hooks:"
+        HOOKS_HEADER_PRINTED="yes"
+    fi
+    local tag="[$1]"
+    printf '  %-10s %s\n' "$tag" "$2"
+}
 
 if [[ "$INSTALL_AGY" == "yes" || ( "$INSTALL_AGY" == "auto" && -d "$HOME/.gemini" ) ]]; then
-    python3 "$ROOT_DIR/hooks/install-agy-hooks.py" "$HOME/.local/bin/agent-status"
-    INSTALLED_HOOKS+=("agy ($HOME/.gemini/config/hooks.json)")
+    agy_out="$(python3 "$ROOT_DIR/hooks/install-agy-hooks.py" "$HOME/.local/bin/agent-status")"
+    if [[ "$agy_out" == *"already up to date"* ]]; then
+        log_hook "agy" "Already up to date ($HOME/.gemini/config/hooks.json)"
+    else
+        log_hook "agy" "Installed hooks ($HOME/.gemini/config/hooks.json)"
+    fi
+    INSTALLED_HOOKS+=("agy")
 fi
 
 CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
 if [[ "$INSTALL_CODEX" == "yes" || ( "$INSTALL_CODEX" == "auto" && -d "$CODEX_DIR" ) ]]; then
-    python3 "$ROOT_DIR/hooks/install-codex-hooks.py" "$HOME/.local/bin/agent-status"
-    INSTALLED_HOOKS+=("codex ($CODEX_DIR/hooks.json)")
+    codex_out="$(python3 "$ROOT_DIR/hooks/install-codex-hooks.py" "$HOME/.local/bin/agent-status")"
+    if [[ "$codex_out" == *"already up to date"* ]]; then
+        log_hook "codex" "Already up to date ($CODEX_DIR/hooks.json)"
+    else
+        log_hook "codex" "Installed hooks ($CODEX_DIR/hooks.json)"
+    fi
+    INSTALLED_HOOKS+=("codex")
 fi
 
 PI_EXT_DIR="$HOME/.pi/agent/extensions"
 if [[ "$INSTALL_PI" == "yes" || ( "$INSTALL_PI" == "auto" && -d "$HOME/.pi" ) ]]; then
     mkdir -p "$PI_EXT_DIR"
-    cp "$ROOT_DIR/hooks/pi/agent-status.ts" "$PI_EXT_DIR/agent-status.ts"
-    echo "Installed Pi extension into $PI_EXT_DIR/agent-status.ts"
-    INSTALLED_HOOKS+=("pi ($PI_EXT_DIR/agent-status.ts)")
+    if cmp -s "$ROOT_DIR/hooks/pi/agent-status.ts" "$PI_EXT_DIR/agent-status.ts" 2>/dev/null; then
+        log_hook "pi" "Already up to date ($PI_EXT_DIR/agent-status.ts)"
+    else
+        cp "$ROOT_DIR/hooks/pi/agent-status.ts" "$PI_EXT_DIR/agent-status.ts"
+        log_hook "pi" "Installed extension ($PI_EXT_DIR/agent-status.ts)"
+    fi
+    INSTALLED_HOOKS+=("pi")
 fi
 
 OPENCODE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 if [[ "$INSTALL_OPENCODE" == "yes" || ( "$INSTALL_OPENCODE" == "auto" && -d "$OPENCODE_DIR" ) ]]; then
-    AGENT_STATUS_CLI="$HOME/.local/bin/agent-status" "$ROOT_DIR/scripts/install-opencode-plugin.sh"
-    INSTALLED_HOOKS+=("opencode ($OPENCODE_DIR/plugins/agent-status/index.ts)")
+    opencode_out="$(AGENT_STATUS_FROM_INSTALLER=1 AGENT_STATUS_CLI="$HOME/.local/bin/agent-status" "$ROOT_DIR/scripts/install-opencode-plugin.sh")"
+    if [[ "$opencode_out" == *"already installed"* ]]; then
+        log_hook "opencode" "Already up to date ($OPENCODE_DIR/plugins/agent-status)"
+    else
+        log_hook "opencode" "Installed plugin ($OPENCODE_DIR/plugins/agent-status)"
+    fi
+    INSTALLED_HOOKS+=("opencode")
 fi
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 if [[ "$INSTALL_CLAUDE" == "yes" ]]; then
-    python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status"
-    INSTALLED_HOOKS+=("claude ($CLAUDE_DIR/settings.json)")
+    claude_out="$(python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status")"
+    if [[ "$claude_out" == *"already up to date"* ]]; then
+        log_hook "claude" "Already up to date ($CLAUDE_DIR/settings.json)"
+    else
+        log_hook "claude" "Installed hooks ($CLAUDE_DIR/settings.json)"
+    fi
+    INSTALLED_HOOKS+=("claude")
 elif [[ "$INSTALL_CLAUDE" == "auto" && -d "$CLAUDE_DIR" ]]; then
     # settings.json is the user's own file: if it cannot be edited safely (e.g. invalid JSON), warn and keep going.
-    if python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status"; then
-        INSTALLED_HOOKS+=("claude ($CLAUDE_DIR/settings.json)")
-        echo "Note: Claude Code hooks were added to $CLAUDE_DIR/settings.json; undo with: agent-status uninstall --claude"
+    if claude_out="$(python3 "$ROOT_DIR/hooks/install-claude-hooks.py" "$HOME/.local/bin/agent-status")"; then
+        if [[ "$claude_out" == *"already up to date"* ]]; then
+            log_hook "claude" "Already up to date ($CLAUDE_DIR/settings.json)"
+        else
+            log_hook "claude" "Installed hooks ($CLAUDE_DIR/settings.json)"
+        fi
+        INSTALLED_HOOKS+=("claude")
     else
-        echo "Warning: Claude Code hooks skipped (settings.json left untouched). Fix it, then run: make install-claude-hooks" >&2
+        log_hook "claude" "Skipped ($CLAUDE_DIR/settings.json left untouched; fix it, then run: make install-claude-hooks)" >&2
     fi
 fi
 
@@ -138,9 +177,17 @@ echo "  CLI:   $HOME/.local/bin/agent-status"
 if [[ ${#INSTALLED_HOOKS[@]} -eq 0 ]]; then
     echo "  Hooks: none (pass --agy, --codex, --pi, --opencode, --claude, or --all-hooks to install)"
 else
+    hooks_list=""
     for h in "${INSTALLED_HOOKS[@]}"; do
-        echo "  Hook:  $h"
+        if [[ -z "$hooks_list" ]]; then
+            hooks_list="$h"
+        else
+            hooks_list="$hooks_list, $h"
+        fi
     done
+    echo "  Hooks: $hooks_list"
+    echo ""
+    echo "Note: Remove any hook anytime with: agent-status uninstall --<agy|codex|pi|opencode|claude>"
 fi
 
 # Remind user if ~/.local/bin is not in PATH

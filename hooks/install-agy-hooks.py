@@ -47,6 +47,10 @@ def install(cli: str) -> int:
                 print(f"Error: {HOOKS_FILE} is not a JSON object", file=sys.stderr)
                 return 1
 
+    if existing.get("agent-status") == hook_entry:
+        print(f"AgentStatus agy hooks already up to date: {HOOKS_FILE}")
+        return 0
+
     existing["agent-status"] = hook_entry
     HOOKS_FILE.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
     print(f"Installed 'agent-status' hook into {HOOKS_FILE}")

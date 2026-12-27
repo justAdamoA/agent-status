@@ -59,6 +59,7 @@ final class TestRunner {
         testCodexTranscriptPathSecurity()
         await testStatusStoreBoundsAndSanitization()
         await testSocketServerConcurrencyCapAndSymlinkDirRejection()
+        await testCLIHomebrewUpdateAndUninstallBehavior()
 
         print("App tests complete: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
@@ -1390,6 +1391,77 @@ final class TestRunner {
         try? await Task.sleep(nanoseconds: 80_000_000)
         let recovered = await Task.detached { try? client.send(IPCRequest(action: .ping)) }.value
         assertEqual(recovered?.ok, true, "server accepts new requests once permits are released")
+    }
+
+    private func testCLIHomebrewUpdateAndUninstallBehavior() async {
+        let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent(".build-swiftc/agent-status-test")
+        let workDir = URL(fileURLWithPath: "/tmp/as-brew-cli-\(UUID().uuidString)")
+        let cellarBin = workDir.appendingPathComponent("Cellar/agent-status/0.5.0/bin/agent-status")
+        let brewLink = workDir.appendingPathComponent("bin/agent-status")
+        try! FileManager.default.createDirectory(
+            at: cellarBin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! FileManager.default.createDirectory(
+            at: brewLink.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data().write(to: cellarBin)
+        try! FileManager.default.createSymbolicLink(at: brewLink, withDestinationURL: cellarBin)
+        defer { try? FileManager.default.removeItem(at: workDir) }
+
+        func runCLI(_ args: [String], extraEnv: [String: String] = [:]) async -> (Int32, String, String) {
+            await Task.detached {
+                let proc = Process()
+                proc.executableURL = binary
+                proc.arguments = args
+                var env = ProcessInfo.processInfo.environment
+                env["AGENT_STATUS_EXECUTABLE_PATH"] = brewLink.path
+                env["LLVM_PROFILE_FILE"] = workDir.appendingPathComponent("cli-\(UUID().uuidString).profraw").path
+                for (k, v) in extraEnv { env[k] = v }
+                proc.environment = env
+                let out = Pipe()
+                let err = Pipe()
+                proc.standardOutput = out
+                proc.standardError = err
+                do {
+                    try proc.run()
+                    proc.waitUntilExit()
+                    let stdout = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    let stderr = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    return (proc.terminationStatus, stdout, stderr)
+                } catch {
+                    return (-1, "", error.localizedDescription)
+                }
+            }.value
+        }
+
+        // 1. `agent-status update` refuses to create a split install and points to brew upgrade
+        let updateRes = await runCLI(["update"])
+        assertEqual(updateRes.0, 1, "Homebrew update exits non-zero instead of creating split install")
+        assertEqual(
+            updateRes.1.contains("brew upgrade agent-status"),
+            true,
+            "Homebrew update tells user to run brew upgrade agent-status")
+
+        // 2. `agent-status update --check` still checks versions and recommends brew upgrade
+        let checkRes = await runCLI(
+            ["update", "--check", "--ref", "v0.9.0"],
+            extraEnv: ["AGENT_STATUS_CURRENT_VERSION": "0.5.0"])
+        assertEqual(checkRes.0, 0, "Homebrew update --check exits 0")
+        assertEqual(
+            checkRes.1.contains("Update available: v0.5.0 -> v0.9.0"),
+            true,
+            "Homebrew update --check reports available version")
+        assertEqual(
+            checkRes.1.contains("brew upgrade agent-status"),
+            true,
+            "Homebrew update --check recommends brew upgrade")
+
+        // 3. `agent-status uninstall` (full) directs user to brew uninstall instead of leaving brew out of sync
+        let uninstallRes = await runCLI(["uninstall"])
+        assertEqual(uninstallRes.0, 1, "Homebrew full uninstall exits non-zero")
+        assertEqual(
+            uninstallRes.1.contains("brew uninstall agent-status"),
+            true,
+            "Homebrew full uninstall directs user to brew uninstall")
     }
 }
 

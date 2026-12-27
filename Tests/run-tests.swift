@@ -1620,6 +1620,56 @@ do {
         .missingUninstallSupport("/nonexistent/AgentStatus.app"),
         "uninstall throws missingUninstallSupport when app bundle is absent"
     )
+
+    // Homebrew installation detection (direct Cellar path, symlinked bin path, and standalone paths)
+    let cellarBin = workDir.appendingPathComponent("opt/homebrew/Cellar/agent-status/0.6.0/bin/agent-status")
+    let brewLink = workDir.appendingPathComponent("opt/homebrew/bin/agent-status")
+    let localBin = workDir.appendingPathComponent("home/.local/bin/agent-status")
+    try! FileManager.default.createDirectory(
+        at: cellarBin.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try! FileManager.default.createDirectory(
+        at: brewLink.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try! FileManager.default.createDirectory(
+        at: localBin.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try! Data().write(to: cellarBin)
+    try! FileManager.default.createSymbolicLink(at: brewLink, withDestinationURL: cellarBin)
+    try! Data().write(to: localBin)
+
+    assertEqual(
+        AgentStatusUpdater.isHomebrewManaged(executablePath: cellarBin.path, environment: [:]),
+        true,
+        "detects direct Cellar executable as Homebrew-managed"
+    )
+    assertEqual(
+        AgentStatusUpdater.isHomebrewManaged(executablePath: brewLink.path, environment: [:]),
+        true,
+        "detects symlinked Homebrew bin executable via symlink resolution"
+    )
+    assertEqual(
+        AgentStatusUpdater.isHomebrewManaged(executablePath: localBin.path, environment: [:]),
+        false,
+        "treats ~/.local/bin executable as standalone"
+    )
+    assertEqual(
+        AgentStatusUpdater.isHomebrewManaged(
+            executablePath: localBin.path,
+            environment: ["AGENT_STATUS_EXECUTABLE_PATH": brewLink.path]
+        ),
+        true,
+        "respects AGENT_STATUS_EXECUTABLE_PATH override"
+    )
+    let expectedBrewApp = cellarBin.resolvingSymlinksInPath().standardizedFileURL
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("AgentStatus.app").path
+    assertEqual(
+        AgentStatusUpdater.homebrewAppBundlePath(executablePath: brewLink.path, environment: [:]),
+        expectedBrewApp,
+        "resolves sibling AgentStatus.app inside Homebrew Cellar"
+    )
+    assertNil(
+        AgentStatusUpdater.homebrewAppBundlePath(executablePath: localBin.path, environment: [:]),
+        "returns nil homebrewAppBundlePath for standalone binary"
+    )
 }
 
 // Security hardening tests (Core): Fix 2 (safe regular file open) & Fix 4 (socket path fallback & peer UID)

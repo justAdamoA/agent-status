@@ -94,6 +94,30 @@ public enum UpdaterError: Error, LocalizedError, Equatable {
 public enum AgentStatusUpdater {
     public static let defaultRepo = "justadamoa/agent-status"
 
+    /// Returns `true` when the running CLI binary lives inside a Homebrew Cellar (`.../Cellar/agent-status/...`).
+    public static func isHomebrewManaged(
+        executablePath: String = Bundle.main.executablePath ?? ProcessInfo.processInfo.arguments.first ?? "",
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        homebrewAppBundlePath(executablePath: executablePath, environment: environment) != nil
+    }
+
+    /// Resolves the sibling `AgentStatus.app` inside a Homebrew Cellar when running from a Homebrew install.
+    public static func homebrewAppBundlePath(
+        executablePath: String = Bundle.main.executablePath ?? ProcessInfo.processInfo.arguments.first ?? "",
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> String? {
+        let rawPath = environment["AGENT_STATUS_EXECUTABLE_PATH"].nonBlank ?? executablePath
+        guard !rawPath.isEmpty else { return nil }
+        let resolved = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().standardizedFileURL
+        guard resolved.path.contains("/Cellar/agent-status/") else { return nil }
+        return
+            resolved
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("AgentStatus.app").path
+    }
+
     public static func extractTag(fromReleaseRedirectURL url: String) -> String? {
         let marker = "/releases/tag/"
         guard let range = url.range(of: marker) else { return nil }

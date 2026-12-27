@@ -100,4 +100,6 @@ else
     done
     echo "Installed only OpenCode plugin: $PLUGIN_DIR"
 fi
-echo "OpenCode watches plugins; use /reload if needed. Antigravity and app binaries were not changed."
+if [[ "${AGENT_STATUS_FROM_INSTALLER:-0}" != "1" ]]; then
+    echo "OpenCode watches plugins; use /reload if needed. Antigravity and app binaries were not changed."
+fi

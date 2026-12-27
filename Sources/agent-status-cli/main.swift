@@ -240,6 +240,14 @@ func runUpdate(positional: [String], flags: [String: String]) -> Int32 {
     let repo = flags["repo"] ?? env["AGENT_STATUS_REPO"] ?? AgentStatusUpdater.defaultRepo
     let checkOnly = flags["check"] != nil
     let force = flags["force"] != nil
+    let isHomebrew = AgentStatusUpdater.isHomebrewManaged()
+
+    if isHomebrew && !checkOnly {
+        print("AgentStatus was installed via Homebrew.")
+        print("Upgrade with: brew upgrade agent-status")
+        return 1
+    }
+
     let explicitRef = flags["ref"] ?? flags["version"] ?? env["AGENT_STATUS_REF"]
     let tarballOverride = env["AGENT_STATUS_TARBALL_URL"]
     let current = AgentStatusVersion.current()
@@ -265,7 +273,11 @@ func runUpdate(positional: [String], flags: [String: String]) -> Int32 {
             print("AgentStatus \(currentLabel) is up to date.")
         } else {
             print("Update available: \(currentLabel) -> \(targetLabel)")
-            print("Run 'agent-status update' to install.")
+            print(
+                isHomebrew
+                    ? "Run 'brew upgrade agent-status' to install."
+                    : "Run 'agent-status update' to install."
+            )
         }
         return 0
     }
@@ -327,7 +339,20 @@ func runUninstall(positional: [String], flags: [String: String]) -> Int32 {
     }
 
     let env = ProcessInfo.processInfo.environment
-    let appBundlePath = env["AGENT_STATUS_APP_PATH"] ?? AgentStatusVersion.defaultAppBundlePath
+    let isHomebrew = AgentStatusUpdater.isHomebrewManaged()
+    let hookOnlyFlags = ["hooks-only", "agy", "codex", "pi", "opencode", "claude"]
+    let removesApp = !hookOnlyFlags.contains { flags[$0] != nil }
+    if isHomebrew && removesApp {
+        print("AgentStatus was installed via Homebrew.")
+        print("To remove hooks first: agent-status uninstall --hooks-only")
+        print("To uninstall the app and CLI: brew uninstall agent-status")
+        return 1
+    }
+
+    let appBundlePath =
+        env["AGENT_STATUS_APP_PATH"]
+        ?? AgentStatusUpdater.homebrewAppBundlePath()
+        ?? AgentStatusVersion.defaultAppBundlePath
     let args = forwardableFlags.compactMap { flags[$0] != nil ? "--\($0)" : nil }
 
     do {

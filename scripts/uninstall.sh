@@ -89,7 +89,7 @@ if [[ "$REMOVE_PI" == "yes" ]]; then
 fi
 
 if [[ "$REMOVE_OPENCODE" == "yes" && -x "$ROOT_DIR/scripts/install-opencode-plugin.sh" ]]; then
-    "$ROOT_DIR/scripts/install-opencode-plugin.sh" --remove || true
+    AGENT_STATUS_FROM_INSTALLER=1 "$ROOT_DIR/scripts/install-opencode-plugin.sh" --remove || true
 fi
 
 if [[ "$PURGE_PREFS" == "yes" ]]; then
