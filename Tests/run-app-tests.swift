@@ -46,6 +46,8 @@ final class TestRunner {
         testStatusStorePassiveYield()
         testStatusStoreQuietModeAndNotifications()
         testStatusStoreClickActions()
+        testStatusStoreHotkeyPopOrder()
+        testHotKeyManagerBindingsAndDispatch()
         testSoundPlayerMapping()
         testWidgetSettingsTables()
         await testHoverPopoverCoordinatorTransitions()
@@ -445,6 +447,8 @@ final class TestRunner {
         assertEqual(store.passiveWatcherEnabled, true, "default passiveWatcherEnabled")
         assertEqual(store.notificationsEnabled, true, "default notificationsEnabled")
         assertEqual(store.enabledNotificationTypes, Set(LightStatus.allCases), "default notification types")
+        assertEqual(store.hotkeysEnabled, true, "default hotkeysEnabled")
+        assertEqual(store.hotkeyOrder, .latestFirst, "default hotkeyOrder")
 
         // Mutate and verify reload from same UserDefaults suite
         store.widgetFormat = .grid
@@ -463,6 +467,8 @@ final class TestRunner {
         store.passiveWatcherEnabled = false
         store.notificationsEnabled = false
         store.toggleNotificationType(.done)
+        store.hotkeysEnabled = false
+        store.hotkeyOrder = .earliestFirst
 
         let reloaded = StatusStore(defaults: defaults)
         assertEqual(reloaded.widgetFormat, .grid, "persisted widgetFormat")
@@ -481,6 +487,8 @@ final class TestRunner {
         assertEqual(reloaded.passiveWatcherEnabled, false, "persisted passiveWatcherEnabled")
         assertEqual(reloaded.notificationsEnabled, false, "persisted notificationsEnabled")
         assertEqual(reloaded.enabledNotificationTypes.contains(.done), false, "persisted notification types")
+        assertEqual(reloaded.hotkeysEnabled, false, "persisted hotkeysEnabled")
+        assertEqual(reloaded.hotkeyOrder, .earliestFirst, "persisted hotkeyOrder")
 
         // Expired quiet mode resets on init
         defaults.set(true, forKey: "AgentStatus.QuietModeEnabled")
@@ -705,6 +713,84 @@ final class TestRunner {
         assertEqual(store.clickLight(.done), focus2, "clickLight returns top event focus and clears status")
         assertEqual(store.isLit(.done), false, "clickLight clears light")
         assertNil(store.clickLight(.done), "clickLight on empty status returns nil")
+    }
+
+    private func testStatusStoreHotkeyPopOrder() {
+        let (store, defaults, suite) = makeIsolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let f1 = FocusTarget(bundleId: "com.googlecode.iterm2", itermSessionId: "s1")
+        let f3 = FocusTarget(bundleId: "com.mitchellh.ghostty")
+        let e1 = StatusEvent(id: "e1", status: .question, agent: "agy", project: "p1", conversationId: "c1", focus: f1)
+        let e2 = StatusEvent(
+            id: "e2", status: .question, agent: "claude", project: "p2", conversationId: "c2", focus: nil)
+        let e3 = StatusEvent(
+            id: "e3", status: .question, agent: "codex", project: "p3", conversationId: "c3", focus: f3)
+        let other = StatusEvent(id: "d1", status: .done, agent: "pi", project: "p4", conversationId: "c4", focus: f1)
+
+        // Default: latestFirst (newest popped first, one by one)
+        store.addEvent(e1, silent: true)
+        store.addEvent(e2, silent: true)
+        store.addEvent(e3, silent: true)
+        store.addEvent(other, silent: true)
+
+        assertEqual(store.popNextEvent(for: .question)?.id, "e3", "latestFirst pops newest first")
+        assertEqual(store.events(for: .question).count, 2, "two question events remain")
+        assertEqual(store.isLit(.question), true, "question stays lit while events remain")
+
+        let poppedFocusless = store.popNextEvent(for: .question)
+        assertEqual(poppedFocusless?.id, "e2", "latestFirst pops middle focusless event")
+        assertNil(poppedFocusless?.focus, "focusless event has nil focus")
+        assertEqual(store.events(for: .question).count, 1, "one question event remains")
+
+        assertEqual(store.popNextEvent(for: .question)?.id, "e1", "latestFirst pops oldest last")
+        assertEqual(store.isLit(.question), false, "question turns off after last event popped")
+        assertNil(store.popNextEvent(for: .question), "pop on empty status returns nil")
+        assertEqual(store.isLit(.done), true, "popping question does not affect done")
+
+        // earliestFirst (oldest popped first, one by one)
+        store.hotkeyOrder = .earliestFirst
+        store.addEvent(e1, silent: true)
+        store.addEvent(e2, silent: true)
+        store.addEvent(e3, silent: true)
+
+        assertEqual(store.popNextEvent(for: .question)?.id, "e1", "earliestFirst pops oldest first")
+        assertEqual(store.popNextEvent(for: .question)?.id, "e2", "earliestFirst pops middle second")
+        assertEqual(store.popNextEvent(for: .question)?.id, "e3", "earliestFirst pops newest last")
+        assertEqual(store.isLit(.question), false, "earliestFirst turns off light after last event")
+    }
+
+    private func testHotKeyManagerBindingsAndDispatch() {
+        assertEqual(
+            Set(HotKeyManager.bindings.map(\.status)),
+            Set(LightStatus.allCases),
+            "all 4 statuses have hotkey bindings"
+        )
+        assertEqual(
+            Set(HotKeyManager.bindings.map(\.id)).count,
+            LightStatus.allCases.count,
+            "hotkey IDs are unique"
+        )
+        assertEqual(
+            HotKeyManager.bindings.map(\.displayShortcut),
+            ["⌃⌥⌘D", "⌃⌥⌘F", "⌃⌥⌘Q", "⌃⌥⌘A"],
+            "hotkey display shortcuts"
+        )
+        assertEqual(
+            HotkeyOrder.allCases.map(\.label),
+            ["Latest → Earliest", "Earliest → Latest"],
+            "HotkeyOrder labels"
+        )
+
+        var triggered: [LightStatus] = []
+        let manager = HotKeyManager { triggered.append($0) }
+        for binding in HotKeyManager.bindings {
+            assertEqual(HotKeyManager.status(forHotKeyID: binding.id), binding.status, "ID maps to status")
+            manager.handleHotKey(id: binding.id)
+        }
+        manager.handleHotKey(id: 999)
+        assertNil(HotKeyManager.status(forHotKeyID: 999), "unknown hotkey ID maps to nil")
+        assertEqual(triggered, [.done, .failed, .question, .approval], "handleHotKey dispatches matching statuses")
     }
 
     private func testSoundPlayerMapping() {

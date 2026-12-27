@@ -38,6 +38,7 @@ extension BaseBorderColor: MenuChoice {}
 extension LightGlowStyle: MenuChoice {}
 extension AudioVolume: MenuChoice {}
 extension AudioStyle: MenuChoice {}
+extension HotkeyOrder: MenuChoice {}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hoverController: HoverPopoverController!
     private var hoverCoordinator: HoverPopoverCoordinator!
     private var statusItem: NSStatusItem!
+    private var hotKeyManager: HotKeyManager!
     private var socketServer: SocketServer?
     private var sessionWatcher: SessionFileWatcher?
     private var wakeObserver: NSObjectProtocol?
@@ -167,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pillController.show()
 
         setupMenuBar()
+        setupHotKeys()
         startSocketServer()
         setupSessionWatcher()
         setupWakeObserver()
@@ -195,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.wakeObserver = nil
         }
         sessionWatcher?.stop()
+        hotKeyManager?.stop()
         codexCoordinator.stop()
         socketServer?.stop()
     }
@@ -220,6 +224,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         } else {
             startSocketServer()
+        }
+    }
+
+    private func setupHotKeys() {
+        let manager = HotKeyManager { [weak self] status in
+            guard let self else { return }
+            self.hoverCoordinator.dismissImmediately()
+            guard let event = self.store.popNextEvent(for: status) else { return }
+            AppFocuser.focus(event.focus)
+        }
+        self.hotKeyManager = manager
+        if store.hotkeysEnabled {
+            manager.start()
         }
     }
 
@@ -495,6 +512,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.notificationManager.openSystemNotificationSettings()
             })
 
+        // Hotkeys submenu
+        let hotkeysMenu = addSubmenu(to: menu, "Hotkeys")
+        hotkeysMenu.autoenablesItems = false
+        addToggle(to: hotkeysMenu, "Enabled", isOn: store.hotkeysEnabled) { [weak self] in
+            self?.toggleHotkeysEnabled()
+        }
+        hotkeysMenu.addItem(.separator())
+        addChoiceSubmenu(to: hotkeysMenu, "Order", current: store.hotkeyOrder) { [weak self] in
+            self?.store.hotkeyOrder = $0
+        }
+        hotkeysMenu.addItem(.separator())
+        for binding in HotKeyManager.bindings {
+            let item = NSMenuItem(
+                title: "\(binding.status.emoji) \(binding.status.label) — \(binding.displayShortcut)",
+                action: nil,
+                keyEquivalent: ""
+            )
+            item.isEnabled = false
+            hotkeysMenu.addItem(item)
+        }
+
         // Passive session-file watcher toggle (Claude Code / Codex fallback without hooks)
         addToggle(to: menu, "Watch Session Files (Claude / Codex)", isOn: store.passiveWatcherEnabled) {
             [weak self] in self?.togglePassiveWatcher()
@@ -613,6 +651,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.audioStyle = style
         if store.audioVolume != .off {
             soundPlayer.play(for: .done, volume: store.audioVolume, style: style)
+        }
+    }
+
+    private func toggleHotkeysEnabled() {
+        store.hotkeysEnabled.toggle()
+        if store.hotkeysEnabled {
+            hotKeyManager?.start()
+        } else {
+            hotKeyManager?.stop()
         }
     }
 

@@ -21,6 +21,8 @@ All visual and audio preferences are available from the same menu, opened from e
 | **Audio → Preview** | Preview Done / Failed / Question / Approval | — | Plays each status sound at the current volume |
 | **Notifications → Enabled** | On / Off | On | Master switch to enable or completely disable top-right macOS notification banners |
 | **Notifications → Types** | 🟢 `Done`, 🔴 `Failed`, 🔵 `Question`, 🟡 `Approval` | All checked | Toggle macOS notification banners per status; clicking a banner focuses that terminal and clears the light |
+| **Hotkeys → Enabled** | On / Off | On | Global shortcuts (`⌃⌥⌘D` Done, `⌃⌥⌘F` Failed, `⌃⌥⌘Q` Question, `⌃⌥⌘A` Approval) that pop & focus one event at a time (no Accessibility permission required) |
+| **Hotkeys → Order** | `Latest → Earliest`, `Earliest → Latest` | `Latest → Earliest` | Controls which waiting event is focused & dismissed first when multiple events share a light |
 | **Watch Session Files** | On / Off | On | Passively watches local Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) files as a zero-hook fallback (yields automatically when hooks are active) |
 | **Test Lights** | Trigger Done / Failed / Question / Approval, Trigger All 4, Test/Stop Working Border | — | Quickly preview lights, sounds, notifications, and the working border |
 | **Clear All** (`⌘K`) | — | — | Clears all 4 lights, all working sessions (orange border), and any pending approval timers |

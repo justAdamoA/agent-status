@@ -296,11 +296,27 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
     }
+    .signal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
     .signal-dot {
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      margin-bottom: 12px;
+    }
+    .signal-kbd {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-dim);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 6px;
+      letter-spacing: 0.02em;
     }
     .signal-dot.working  { background: transparent; border: 2.5px solid var(--orange); box-shadow: 0 0 12px rgba(249, 115, 22, 0.65); }
     .signal-dot.done     { background: var(--green);  box-shadow: 0 0 12px rgba(34, 197, 94, 0.65); }
@@ -473,31 +489,45 @@
       <div class="container">
         <h2 class="section-title">Five signals. Zero guesswork.</h2>
         <p class="section-sub">
-          Click any lit light, hover row, or macOS notification banner to clear it and jump straight to the exact terminal tab or tmux pane that triggered it.
+          Click any lit light, hover row, or macOS notification banner — or press a global hotkey — to clear it and jump straight to the exact terminal tab or tmux pane that triggered it.
         </p>
         <div class="signals-grid">
           <div class="signal-card">
-            <div class="signal-dot working"></div>
+            <div class="signal-head">
+              <div class="signal-dot working"></div>
+            </div>
             <h3>Working</h3>
             <p>Glowing orange border while one or more agents are actively running, with live elapsed timers on hover.</p>
           </div>
           <div class="signal-card">
-            <div class="signal-dot done"></div>
+            <div class="signal-head">
+              <div class="signal-dot done"></div>
+              <kbd class="signal-kbd" title="Global hotkey for Done">⌃⌥⌘D</kbd>
+            </div>
             <h3>Done</h3>
             <p>Turn finished cleanly. Hover to read a quick snippet of the final reply before switching back.</p>
           </div>
           <div class="signal-card">
-            <div class="signal-dot failed"></div>
+            <div class="signal-head">
+              <div class="signal-dot failed"></div>
+              <kbd class="signal-kbd" title="Global hotkey for Failed">⌃⌥⌘F</kbd>
+            </div>
             <h3>Failed</h3>
             <p>Immediate red alert on tool errors, auth/rate limits, or token limits.</p>
           </div>
           <div class="signal-card">
-            <div class="signal-dot question"></div>
+            <div class="signal-head">
+              <div class="signal-dot question"></div>
+              <kbd class="signal-kbd" title="Global hotkey for Question">⌃⌥⌘Q</kbd>
+            </div>
             <h3>Question</h3>
             <p>Blue light when an agent pauses and needs your answer to keep moving.</p>
           </div>
           <div class="signal-card">
-            <div class="signal-dot approval"></div>
+            <div class="signal-head">
+              <div class="signal-dot approval"></div>
+              <kbd class="signal-kbd" title="Global hotkey for Approval">⌃⌥⌘A</kbd>
+            </div>
             <h3>Approval</h3>
             <p>Yellow light when a command or edit is waiting for your permission or review.</p>
           </div>
@@ -554,8 +584,8 @@
         </p>
         <div class="features-grid">
           <div class="feature-card">
-            <h3>Exact tab &amp; pane focus</h3>
-            <p>Click any light to jump directly to the exact iTerm2 tab/split-pane or tmux pane — and activates the host app for any other terminal or IDE.</p>
+            <h3>Exact tab &amp; pane focus + global hotkeys</h3>
+            <p>Click any light — or press <code>⌃⌥⌘D/F/Q/A</code> (no Accessibility permissions needed) — to step through waiting agents one by one and jump straight to the exact iTerm2 tab/pane, tmux pane, or host app.</p>
           </div>
           <div class="feature-card">
             <h3>Multi-agent &amp; multi-tab ready</h3>

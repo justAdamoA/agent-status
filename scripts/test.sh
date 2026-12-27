@@ -57,10 +57,12 @@ swiftc \
     -L "$BUILD_DIR" \
     -lAgentStatusCore \
     -framework AppKit \
+    -framework Carbon \
     -framework SwiftUI \
     -framework Combine \
     -o "$BUILD_DIR/run-app-tests" \
     "$ROOT_DIR/Sources/AgentStatusApp/StatusStore.swift" \
+    "$ROOT_DIR/Sources/AgentStatusApp/HotKeyManager.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/AppFocuser.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/CodexStatusCoordinator.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/CodexTranscriptWatcher.swift" \

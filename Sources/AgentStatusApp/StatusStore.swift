@@ -34,6 +34,8 @@ final class StatusStore: ObservableObject {
         case passiveWatcherEnabled = "AgentStatus.PassiveWatcherEnabled"
         case notificationsEnabled = "AgentStatus.NotificationsEnabled"
         case notificationTypes = "AgentStatus.NotificationTypes"
+        case hotkeysEnabled = "AgentStatus.HotkeysEnabled"
+        case hotkeyOrder = "AgentStatus.HotkeyOrder"
     }
 
     private let defaults: UserDefaults
@@ -69,6 +71,8 @@ final class StatusStore: ObservableObject {
     @Published var enabledNotificationTypes: Set<LightStatus> {
         didSet { save(enabledNotificationTypes.map(\.rawValue).sorted(), .notificationTypes) }
     }
+    @Published var hotkeysEnabled: Bool { didSet { save(hotkeysEnabled, .hotkeysEnabled) } }
+    @Published var hotkeyOrder: HotkeyOrder { didSet { save(hotkeyOrder.rawValue, .hotkeyOrder) } }
 
     @Published private(set) var eventsByStatus: [LightStatus: [StatusEvent]] = [
         .done: [],
@@ -110,6 +114,8 @@ final class StatusStore: ObservableObject {
         enabledNotificationTypes =
             defaults.stringArray(forKey: Key.notificationTypes.rawValue)
             .map { Set($0.compactMap(LightStatus.init(rawValue:))) } ?? Set(LightStatus.allCases)
+        hotkeysEnabled = Self.load(defaults, .hotkeysEnabled, true)
+        hotkeyOrder = Self.load(defaults, .hotkeyOrder, .latestFirst)
 
         // Periodically expire stale working sessions (e.g. if an agent process crashed or was killed)
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -505,6 +511,19 @@ final class StatusStore: ObservableObject {
     func clickEvent(_ event: StatusEvent) -> FocusTarget? {
         eventsByStatus[event.status, default: []].removeAll { $0.id == event.id }
         return event.focus
+    }
+
+    @discardableResult
+    func popNextEvent(for status: LightStatus) -> StatusEvent? {
+        let list = events(for: status)
+        let next: StatusEvent? =
+            switch hotkeyOrder {
+            case .latestFirst: list.first
+            case .earliestFirst: list.last
+            }
+        guard let next else { return nil }
+        _ = clickEvent(next)
+        return next
     }
 
     func snapshot() -> [String: [StatusEvent]] {

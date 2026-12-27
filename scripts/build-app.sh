@@ -84,6 +84,7 @@ swiftc \
     -L "$BUILD_DIR" \
     -lAgentStatusCore \
     -framework AppKit \
+    -framework Carbon \
     -framework SwiftUI \
     -framework Combine \
     -framework UserNotifications \

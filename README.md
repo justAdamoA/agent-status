@@ -33,7 +33,7 @@
 | 🔵 | **Question** — agent is waiting for your answer |
 | 🟡 | **Approval** — agent is waiting for permission or review |
 
-Click any lit light, hover row, or notification banner to **clear it and jump straight to the exact terminal tab/pane** that triggered it.
+Click any lit light, hover row, or notification banner — or press a global hotkey (`⌃⌥⌘D` Done, `⌃⌥⌘F` Failed, `⌃⌥⌘Q` Question, `⌃⌥⌘A` Approval) — to **clear it and jump straight to the exact terminal tab/pane** that triggered it.
 
 ## Works With
 
