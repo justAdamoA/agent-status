@@ -116,7 +116,7 @@ def run(cli, dry_run=False, remove=False):
             print("(dry run: no files changed)")
             return 0
         if remove:
-            path.resolve().unlink()
+            path.unlink()  # drop the link itself, never the file a symlink points to
         else:
             write_atomic(path, text)
     except (HooksError, OSError) as exc:

@@ -117,6 +117,17 @@ class CopilotInstallerTests(unittest.TestCase):
         self.assertTrue(self.path.is_symlink())
         self.assertIn("hook copilot agentStop", target.read_text())
 
+    def test_remove_drops_a_symlink_not_its_target(self):
+        target = self.root / "dotfiles" / "agent-status.json"
+        target.parent.mkdir(parents=True)
+        self.path.parent.mkdir(parents=True)
+        self.path.symlink_to(target)
+        self.install()
+        result = self.run_installer("--remove")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.path.is_symlink() or self.path.exists())
+        self.assertTrue(target.exists())
+
     def test_unknown_option_and_extra_paths_are_rejected(self):
         self.assertEqual(self.run_installer("--bogus").returncode, 2)
         self.assertEqual(self.run_installer("a", "b").returncode, 2)
