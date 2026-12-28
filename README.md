@@ -90,7 +90,7 @@ Click any lit light, hover row, or notification banner — or press a global hot
 
 - **Pure native Swift, zero dependencies** — no Electron, no Node runtime, no Homebrew required, ~0% CPU when idle.
 - **100% local & fail-open** — communicates over a private Unix socket (`0600`), no network ports, no telemetry, never blocks your agent.
-- **Always visible, never in the way** — floats across all Spaces and fullscreen apps without stealing focus (or hide the widget anytime for menu-bar-only mode); pick from 4 shapes (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, and Dark/Light/System themes.
+- **Always visible, never in the way** — floats across all Spaces and fullscreen apps without stealing focus, or switch to the **Expanded Menu Bar** widget (4 live SF Symbol counters, unified hover overview, and click-to-focus right in the top bar across all displays) and hide the floating widget for a persisted menu-bar-only setup. Pick from 4 floating shapes (`Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star`), 3 sizes, and Dark/Light/System themes.
 - **Multi-agent & multi-tab ready** — tracks simultaneous sessions independently with count badges and per-session hover details.
 - **Sounds, banners & Quiet Mode** — native macOS system sounds, optional Notification Center banners, and timed Quiet Mode.
 

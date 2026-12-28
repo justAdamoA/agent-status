@@ -10,11 +10,13 @@ final class HoverPopoverCoordinator {
     enum VisibleCard: Equatable {
         case light(LightStatus)
         case working
+        case overview
     }
 
     private(set) var visibleCard: VisibleCard?
     private var hoveredLight: LightStatus?
     private var isHoveringHousing = false
+    private var isHoveringMenuBar = false
     private var isPointerInCard = false
     private var hideWorkItem: DispatchWorkItem?
     private var workingSwitchWorkItem: DispatchWorkItem?
@@ -24,6 +26,7 @@ final class HoverPopoverCoordinator {
     private let hasWorkingSessions: () -> Bool
     private let onShowLight: (LightStatus, Int) -> Void
     private let onShowWorking: () -> Void
+    private let onShowOverview: () -> Void
     private let onHide: () -> Void
     private let scheduleAfter: (TimeInterval, DispatchWorkItem) -> Void
 
@@ -33,6 +36,7 @@ final class HoverPopoverCoordinator {
         hasWorkingSessions: @escaping () -> Bool,
         onShowLight: @escaping (LightStatus, Int) -> Void,
         onShowWorking: @escaping () -> Void,
+        onShowOverview: @escaping () -> Void = {},
         onHide: @escaping () -> Void,
         scheduleAfter: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, item in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
@@ -43,6 +47,7 @@ final class HoverPopoverCoordinator {
         self.hasWorkingSessions = hasWorkingSessions
         self.onShowLight = onShowLight
         self.onShowWorking = onShowWorking
+        self.onShowOverview = onShowOverview
         self.onHide = onHide
         self.scheduleAfter = scheduleAfter
     }
@@ -88,6 +93,22 @@ final class HoverPopoverCoordinator {
         }
     }
 
+    func hoverMenuBar(_ hovering: Bool) {
+        isHoveringMenuBar = hovering
+        if hovering {
+            cancelPendingTimers()
+            visibleCard = .overview
+            onShowOverview()
+        } else {
+            scheduleHide()
+        }
+    }
+
+    func overviewDidChange() {
+        guard visibleCard == .overview else { return }
+        onShowOverview()
+    }
+
     func hoverCard(_ hovering: Bool) {
         isPointerInCard = hovering
         if hovering {
@@ -109,6 +130,7 @@ final class HoverPopoverCoordinator {
     func dismissImmediately() {
         cancelPendingTimers()
         isPointerInCard = false
+        isHoveringMenuBar = false
         visibleCard = nil
         onHide()
     }
@@ -125,7 +147,7 @@ final class HoverPopoverCoordinator {
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hideWorkItem = nil
-            guard !self.isPointerInCard else { return }
+            guard !self.isPointerInCard, !self.isHoveringMenuBar else { return }
             self.dismissImmediately()
         }
         hideWorkItem = item
@@ -159,17 +181,20 @@ final class HoverPopoverController {
     private let onSelectEvent: (StatusEvent) -> Void
     private let onSelectWorkingSession: (WorkingSession) -> Void
     private let onDismissWorkingSession: (WorkingSession) -> Void
+    private let onClearAll: () -> Void
     private let onHoverCardChanged: (Bool) -> Void
 
     init(
         onSelectEvent: @escaping (StatusEvent) -> Void,
         onSelectWorkingSession: @escaping (WorkingSession) -> Void,
         onDismissWorkingSession: @escaping (WorkingSession) -> Void,
+        onClearAll: @escaping () -> Void = {},
         onHoverCardChanged: @escaping (Bool) -> Void
     ) {
         self.onSelectEvent = onSelectEvent
         self.onSelectWorkingSession = onSelectWorkingSession
         self.onDismissWorkingSession = onDismissWorkingSession
+        self.onClearAll = onClearAll
         self.onHoverCardChanged = onHoverCardChanged
     }
 
@@ -256,6 +281,28 @@ final class HoverPopoverController {
         }
     }
 
+    func showOverview(
+        working: [WorkingSession],
+        eventsByStatus: [LightStatus: [StatusEvent]],
+        relativeTo anchorFrame: NSRect,
+        theme: WidgetTheme
+    ) {
+        let contentView = OverviewHoverCardView(
+            working: working,
+            eventsByStatus: eventsByStatus,
+            theme: theme,
+            onSelectEvent: { [weak self] in self?.onSelectEvent($0) },
+            onSelectWorkingSession: { [weak self] in self?.onSelectWorkingSession($0) },
+            onDismissWorkingSession: { [weak self] in self?.onDismissWorkingSession($0) },
+            onClearAll: { [weak self] in self?.onClearAll() },
+            onHoverCard: { [weak self] in self?.onHoverCardChanged($0) }
+        )
+
+        present(contentView, minSize: NSSize(width: 220, height: 40), near: anchorFrame) { width, height, _ in
+            NSPoint(x: anchorFrame.midX - width / 2.0, y: anchorFrame.minY - height - 6)
+        }
+    }
+
     /// Measures `view`, then places the card at `origin(width, height, screenVisibleFrame)`,
     /// clamped inside the visible frame of the screen showing the widget.
     private func present<Content: View>(
@@ -311,6 +358,15 @@ extension View {
                 )
         )
     }
+}
+
+private func relativeTime(_ date: Date) -> String {
+    let seconds = Int(max(0, Date().timeIntervalSince(date)))
+    if seconds < 5 { return "now" }
+    if seconds < 60 { return "\(seconds)s" }
+    let minutes = seconds / 60
+    if minutes < 60 { return "\(minutes)m" }
+    return "\(minutes / 60)h"
 }
 
 /// Tinted capsule with the agent name.
@@ -429,15 +485,6 @@ struct HoverCardView: View {
             onHoverCard(hovering)
         }
     }
-
-    private func relativeTime(_ date: Date) -> String {
-        let seconds = Int(max(0, Date().timeIntervalSince(date)))
-        if seconds < 5 { return "now" }
-        if seconds < 60 { return "\(seconds)s" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m" }
-        return "\(minutes / 60)h"
-    }
 }
 
 struct WorkingHoverCardView: View {
@@ -542,6 +589,203 @@ struct WorkingHoverCardView: View {
             .hoverCardChrome(isLight: isLight)
             .onHover { hovering in
                 onHoverCard(hovering)
+            }
+        }
+    }
+}
+
+struct OverviewHoverCardView: View {
+    static let statusOrder: [LightStatus] = [.approval, .question, .failed, .done]
+    private static let lightWorkingOrange = Color(red: 0.78, green: 0.36, blue: 0.0)
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    let working: [WorkingSession]
+    let eventsByStatus: [LightStatus: [StatusEvent]]
+    let theme: WidgetTheme
+    let onSelectEvent: (StatusEvent) -> Void
+    let onSelectWorkingSession: (WorkingSession) -> Void
+    let onDismissWorkingSession: (WorkingSession) -> Void
+    let onClearAll: () -> Void
+    let onHoverCard: (Bool) -> Void
+
+    private var isLight: Bool { theme.isLight(for: colorScheme) }
+    private var primaryText: Color { isLight ? Color.black.opacity(0.88) : .white }
+    private var secondaryText: Color { isLight ? Color.black.opacity(0.68) : Color.white.opacity(0.82) }
+    private var detailText: Color { isLight ? Color.black.opacity(0.58) : Color.white.opacity(0.70) }
+    private var mutedText: Color { isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.52) }
+    private var dividerColor: Color { isLight ? Color.black.opacity(0.10) : Color.white.opacity(0.14) }
+    private var workingTint: Color { isLight ? Self.lightWorkingOrange : Color.workingOrange }
+
+    private var activeSections: [(LightStatus, [StatusEvent])] {
+        Self.statusOrder.compactMap { status in
+            let list = eventsByStatus[status, default: []]
+            return list.isEmpty ? nil : (status, list)
+        }
+    }
+
+    private var isEmpty: Bool {
+        working.isEmpty && activeSections.isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if isEmpty {
+                HStack(spacing: 7) {
+                    Circle().fill(mutedText).frame(width: 8, height: 8)
+                    Text("All clear")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(primaryText)
+                    Spacer(minLength: 8)
+                    Text("Right-click for menu")
+                        .font(.system(size: 11))
+                        .foregroundStyle(mutedText)
+                }
+            } else {
+                if !working.isEmpty {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                        workingSection(now: context.date)
+                    }
+                }
+
+                ForEach(Array(activeSections.enumerated()), id: \.element.0.id) { index, section in
+                    if index > 0 || !working.isEmpty {
+                        Divider().background(dividerColor)
+                    }
+                    statusSection(status: section.0, events: section.1)
+                }
+
+                Divider().background(dividerColor)
+
+                HStack {
+                    Button(action: onClearAll) {
+                        Text("Clear All")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Text("Click row to focus")
+                        .font(.system(size: 11))
+                        .foregroundStyle(mutedText)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(minWidth: 220, maxWidth: 300, alignment: .leading)
+        .hoverCardChrome(isLight: isLight)
+        .onHover { onHoverCard($0) }
+    }
+
+    private func workingSection(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(Color.workingOrange)
+                    .frame(width: 8.5, height: 8.5)
+                    .shadow(color: Color.workingOrange.opacity(0.8), radius: 3)
+                Text("Working")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                Spacer(minLength: 8)
+                Text("\(working.count) active")
+                    .font(.system(size: 11))
+                    .foregroundStyle(mutedText)
+            }
+
+            ForEach(working) { session in
+                HStack(spacing: 6) {
+                    Button {
+                        onSelectWorkingSession(session)
+                    } label: {
+                        HStack(spacing: 6) {
+                            AgentBadge(agent: session.agent, tint: workingTint, isLight: isLight)
+                            Text(session.project)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(primaryText)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(session.formattedDuration(now: now))
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(secondaryText)
+                        }
+                        .padding(.vertical, 2)
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        onDismissWorkingSession(session)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(secondaryText)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.09)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss working session")
+                }
+            }
+        }
+    }
+
+    private func statusSection(status: LightStatus, events: [StatusEvent]) -> some View {
+        let tint = isLight ? status.lightThemeAccent : status.swiftUIColor
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(status.swiftUIColor)
+                    .frame(width: 8.5, height: 8.5)
+                    .shadow(color: status.swiftUIColor.opacity(0.8), radius: 3)
+                Text(status.label)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                Spacer(minLength: 8)
+                Text("\(events.count)")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(mutedText)
+            }
+
+            ForEach(events) { event in
+                Button {
+                    onSelectEvent(event)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            AgentBadge(agent: event.agent, tint: tint, isLight: isLight)
+                            Text(event.project)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(primaryText)
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(relativeTime(event.timestamp))
+                                .font(.system(size: 11))
+                                .foregroundStyle(mutedText)
+                        }
+                        if let subtitle = event.subtitle, !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(secondaryText)
+                                .lineLimit(1)
+                        }
+                        if let detail = event.detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.system(size: 11))
+                                .foregroundStyle(detailText)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }

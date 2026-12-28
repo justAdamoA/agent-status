@@ -36,6 +36,8 @@ final class StatusStore: ObservableObject {
         case notificationTypes = "AgentStatus.NotificationTypes"
         case hotkeysEnabled = "AgentStatus.HotkeysEnabled"
         case hotkeyOrder = "AgentStatus.HotkeyOrder"
+        case menuBarStyle = "AgentStatus.MenuBarStyle"
+        case floatingWidgetVisible = "AgentStatus.FloatingWidgetVisible"
     }
 
     private let defaults: UserDefaults
@@ -73,6 +75,8 @@ final class StatusStore: ObservableObject {
     }
     @Published var hotkeysEnabled: Bool { didSet { save(hotkeysEnabled, .hotkeysEnabled) } }
     @Published var hotkeyOrder: HotkeyOrder { didSet { save(hotkeyOrder.rawValue, .hotkeyOrder) } }
+    @Published var menuBarStyle: MenuBarStyle { didSet { save(menuBarStyle.rawValue, .menuBarStyle) } }
+    @Published var isFloatingWidgetVisible: Bool { didSet { save(isFloatingWidgetVisible, .floatingWidgetVisible) } }
 
     @Published private(set) var eventsByStatus: [LightStatus: [StatusEvent]] = [
         .done: [],
@@ -116,6 +120,8 @@ final class StatusStore: ObservableObject {
             .map { Set($0.compactMap(LightStatus.init(rawValue:))) } ?? Set(LightStatus.allCases)
         hotkeysEnabled = Self.load(defaults, .hotkeysEnabled, true)
         hotkeyOrder = Self.load(defaults, .hotkeyOrder, .latestFirst)
+        menuBarStyle = Self.load(defaults, .menuBarStyle, .compact)
+        isFloatingWidgetVisible = Self.load(defaults, .floatingWidgetVisible, true)
 
         // Periodically expire stale working sessions (e.g. if an agent process crashed or was killed)
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in

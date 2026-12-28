@@ -29,6 +29,7 @@ private protocol MenuChoice: CaseIterable, Equatable {
 }
 
 extension WidgetFormat: MenuChoice {}
+extension MenuBarStyle: MenuChoice {}
 extension PillSize: MenuChoice {}
 extension WidgetTheme: MenuChoice {}
 extension BorderStyle: MenuChoice {}
@@ -50,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hoverController: HoverPopoverController!
     private var hoverCoordinator: HoverPopoverCoordinator!
     private var statusItem: NSStatusItem!
+    private var statusMenu: NSMenu!
+    private var menuBarHoverMonitor: MenuBarHoverMonitor?
+    private var menuBarAnimationTimer: Timer?
     private var hotKeyManager: HotKeyManager!
     private var socketServer: SocketServer?
     private var sessionWatcher: SessionFileWatcher?
@@ -110,6 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.hoverCoordinator.dismissImmediately()
                 self?.store.stopWorking(id: session.id)
             },
+            onClearAll: { [weak self] in
+                self?.hoverCoordinator.dismissImmediately()
+                self?.store.clear()
+            },
             onHoverCardChanged: { [weak self] hovering in
                 self?.hoverCoordinator.hoverCard(hovering)
             }
@@ -140,6 +148,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     theme: self.store.widgetTheme
                 )
             },
+            onShowOverview: { [weak self] in
+                guard let self,
+                    let anchorFrame = self.menuBarHoverMonitor?.lastAnchorFrame
+                        ?? self.statusItem?.button?.window?.frame
+                else { return }
+                self.hoverController.showOverview(
+                    working: self.store.sortedWorkingSessions,
+                    eventsByStatus: self.store.eventsByStatus,
+                    relativeTo: anchorFrame,
+                    theme: self.store.widgetTheme
+                )
+            },
             onHide: { [weak self] in
                 self?.hoverController.hide()
             }
@@ -166,7 +186,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pillController.onDragBegan = { [weak self] in
             self?.hoverCoordinator.dismissImmediately()
         }
-        pillController.show()
+        if store.isFloatingWidgetVisible {
+            pillController.show()
+        }
 
         setupMenuBar()
         setupHotKeys()
@@ -180,7 +202,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { [weak self] _, _ in
                 guard let self else { return }
                 self.updateMenuBarIcon()
+                self.syncMenuBarAnimationTimer()
                 self.hoverCoordinator.workingSessionsDidChange()
+                self.hoverCoordinator.overviewDidChange()
             }
             .store(in: &cancellables)
         store.$isAudioMuted
@@ -188,6 +212,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _, _, _ in
                 self?.updateMenuBarIcon()
+                self?.syncMenuBarAnimationTimer()
+            }
+            .store(in: &cancellables)
+        store.$baseBorderStyle
+            .combineLatest(store.$baseBorderIntensity, store.$baseBorderColor)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _, _, _ in
+                self?.updateMenuBarIcon()
+                self?.syncMenuBarAnimationTimer()
+            }
+            .store(in: &cancellables)
+        store.$menuBarStyle
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.applyMenuBarStyle()
             }
             .store(in: &cancellables)
     }
@@ -197,6 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
         }
+        menuBarHoverMonitor?.stop()
+        menuBarHoverMonitor = nil
+        menuBarAnimationTimer?.invalidate()
+        menuBarAnimationTimer = nil
         sessionWatcher?.stop()
         hotKeyManager?.stop()
         codexCoordinator.stop()
@@ -274,17 +318,122 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setupMenuBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        updateMenuBarIcon()
 
         // One menu for the status item and the widget's right-click; rebuilt in `menuNeedsUpdate`.
         let menu = NSMenu()
         menu.delegate = self
-        statusItem.menu = menu
+        statusMenu = menu
         pillController.contextMenu = menu
+        applyMenuBarStyle()
+    }
+
+    private func applyMenuBarStyle() {
+        guard let button = statusItem?.button else { return }
+        hoverCoordinator.dismissImmediately()
+        menuBarHoverMonitor?.stop()
+        menuBarHoverMonitor = nil
+
+        switch store.menuBarStyle {
+        case .compact:
+            statusItem.length = NSStatusItem.squareLength
+            button.target = nil
+            button.action = nil
+            statusItem.menu = statusMenu
+
+        case .expanded:
+            statusItem.menu = nil
+            statusItem.length = MenuBarWidgetLayout.imageSize.width
+            button.target = self
+            button.action = #selector(handleExpandedStatusItemClick(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            let monitor = MenuBarHoverMonitor(
+                buttonFrameProvider: { [weak self] in
+                    self?.statusItem?.button?.window?.frame
+                },
+                onHoverChanged: { [weak self] hovering, _ in
+                    self?.hoverCoordinator.hoverMenuBar(hovering)
+                }
+            )
+            monitor.start()
+            menuBarHoverMonitor = monitor
+        }
+
+        updateMenuBarIcon()
+        syncMenuBarAnimationTimer()
+    }
+
+    @objc private func handleExpandedStatusItemClick(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        let isRightClick =
+            event?.type == .rightMouseUp
+            || event?.type == .rightMouseDown
+            || (event?.modifierFlags.contains(.control) ?? false)
+        if isRightClick {
+            openStatusMenu()
+            return
+        }
+        if let event {
+            let x = sender.convert(event.locationInWindow, from: nil).x
+            if let status = MenuBarWidgetLayout.status(atX: x, width: sender.bounds.width), store.isLit(status) {
+                hoverCoordinator.dismissImmediately()
+                if let target = store.clickLight(status) {
+                    AppFocuser.focus(target)
+                }
+                return
+            }
+        }
+        openStatusMenu()
+    }
+
+    private func openStatusMenu() {
+        hoverCoordinator.dismissImmediately()
+        statusItem.menu = statusMenu
+        statusItem.button?.performClick(nil)
+    }
+
+    private func syncMenuBarAnimationTimer() {
+        let shouldAnimate =
+            store.menuBarStyle == .expanded
+            && MenuBarWidgetRenderer.needsAnimation(
+                isWorking: store.isWorking,
+                workingBorderStyle: store.workingBorderStyle,
+                baseBorderStyle: store.baseBorderStyle
+            )
+        if shouldAnimate {
+            guard menuBarAnimationTimer == nil else { return }
+            menuBarAnimationTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.updateMenuBarIcon()
+                }
+            }
+        } else {
+            menuBarAnimationTimer?.invalidate()
+            menuBarAnimationTimer = nil
+        }
     }
 
     private func updateMenuBarIcon() {
         guard let button = statusItem?.button else { return }
+        if store.menuBarStyle == .expanded {
+            let t = Date().timeIntervalSinceReferenceDate
+            let showWorking = store.isWorking && store.workingBorderStyle != .off
+            let phase = showWorking ? (0.5 + 0.5 * sin(t * 3.2)) : (0.5 + 0.5 * sin(t * 2.0))
+            let rainbowPhase = (t * 0.2).truncatingRemainder(dividingBy: 1.0)
+            let counts = Dictionary(
+                uniqueKeysWithValues: LightStatus.allCases.map { ($0, store.events(for: $0).count) })
+            button.image = MenuBarWidgetRenderer.makeImage(
+                counts: counts,
+                isWorking: store.isWorking,
+                workingBorderStyle: store.workingBorderStyle,
+                baseBorderStyle: store.baseBorderStyle,
+                baseBorderIntensity: store.baseBorderIntensity,
+                baseBorderColor: store.baseBorderColor,
+                phase: phase,
+                rainbowPhase: rainbowPhase
+            )
+            button.toolTip = nil
+            return
+        }
         let active = store.activeStatuses
         let working = store.isWorking && store.workingBorderStyle != .off
         button.image = makeMenuBarIcon(activeStatuses: active, isWorking: working)
@@ -374,6 +523,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hoverCoordinator.dismissImmediately()
     }
 
+    func menuDidClose(_ menu: NSMenu) {
+        if store.menuBarStyle == .expanded {
+            statusItem?.menu = nil
+        }
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
@@ -406,14 +561,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(
             ClosureMenuItem(pillController.isVisible ? "Hide Widget" : "Show Widget") { [weak self] in
                 guard let self else { return }
-                self.pillController.isVisible ? self.pillController.hide() : self.pillController.show()
+                let show = !self.pillController.isVisible
+                self.store.isFloatingWidgetVisible = show
+                show ? self.pillController.show() : self.pillController.hide()
             })
         menu.addItem(
             ClosureMenuItem("Reset Position") { [weak self] in
+                self?.store.isFloatingWidgetVisible = true
                 self?.pillController.resetPosition()
                 self?.pillController.show()
             })
 
+        addChoiceSubmenu(to: menu, "Menu Bar", current: store.menuBarStyle) { [weak self] in
+            self?.store.menuBarStyle = $0
+        }
         addChoiceSubmenu(to: menu, "Format", current: store.widgetFormat) { [weak self] in
             self?.setWidgetFormat($0)
         }
@@ -633,6 +794,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if store.passiveWatcherEnabled {
             sessionWatcher?.start()
         } else {
+            menuBarHoverMonitor?.stop()
+            menuBarHoverMonitor = nil
+            menuBarAnimationTimer?.invalidate()
+            menuBarAnimationTimer = nil
             sessionWatcher?.stop()
         }
     }

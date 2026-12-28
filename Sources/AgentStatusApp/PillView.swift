@@ -23,6 +23,20 @@ enum WidgetFormat: String, CaseIterable, Identifiable {
     }
 }
 
+enum MenuBarStyle: String, CaseIterable, Identifiable {
+    case compact
+    case expanded
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .compact: return "Compact"
+        case .expanded: return "Expanded"
+        }
+    }
+}
+
 enum QuietModeDuration: Int, CaseIterable, Identifiable {
     case fifteenMinutes = 900
     case thirtyMinutes = 1800

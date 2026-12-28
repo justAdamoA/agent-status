@@ -50,6 +50,7 @@ final class TestRunner {
         testHotKeyManagerBindingsAndDispatch()
         testSoundPlayerMapping()
         testWidgetSettingsTables()
+        testMenuBarWidgetHelpers()
         await testHoverPopoverCoordinatorTransitions()
         testCodexCoordinatorIsolation()
         testCodexTerminalClientFocus()
@@ -449,6 +450,8 @@ final class TestRunner {
         assertEqual(store.enabledNotificationTypes, Set(LightStatus.allCases), "default notification types")
         assertEqual(store.hotkeysEnabled, true, "default hotkeysEnabled")
         assertEqual(store.hotkeyOrder, .latestFirst, "default hotkeyOrder")
+        assertEqual(store.menuBarStyle, .compact, "default menuBarStyle")
+        assertEqual(store.isFloatingWidgetVisible, true, "default isFloatingWidgetVisible")
 
         // Mutate and verify reload from same UserDefaults suite
         store.widgetFormat = .grid
@@ -469,6 +472,8 @@ final class TestRunner {
         store.toggleNotificationType(.done)
         store.hotkeysEnabled = false
         store.hotkeyOrder = .earliestFirst
+        store.menuBarStyle = .expanded
+        store.isFloatingWidgetVisible = false
 
         let reloaded = StatusStore(defaults: defaults)
         assertEqual(reloaded.widgetFormat, .grid, "persisted widgetFormat")
@@ -489,6 +494,8 @@ final class TestRunner {
         assertEqual(reloaded.enabledNotificationTypes.contains(.done), false, "persisted notification types")
         assertEqual(reloaded.hotkeysEnabled, false, "persisted hotkeysEnabled")
         assertEqual(reloaded.hotkeyOrder, .earliestFirst, "persisted hotkeyOrder")
+        assertEqual(reloaded.menuBarStyle, .expanded, "persisted menuBarStyle")
+        assertEqual(reloaded.isFloatingWidgetVisible, false, "persisted isFloatingWidgetVisible")
 
         // Expired quiet mode resets on init
         defaults.set(true, forKey: "AgentStatus.QuietModeEnabled")
@@ -848,6 +855,92 @@ final class TestRunner {
         assertEqual(AudioStyle.same.label, "All the same ding", "AudioStyle keeps its explicit label")
         assertEqual(WidgetFormat.star.id, "star", "rawValue id")
         assertEqual(WorkingTimeout.never.id, 0, "Int rawValue id")
+        assertEqual(MenuBarStyle.allCases.map(\.label), ["Compact", "Expanded"], "MenuBarStyle labels")
+    }
+
+    private func testMenuBarWidgetHelpers() {
+        assertEqual(MenuBarWidgetLayout.formatCount(0), "0", "menu bar count 0")
+        assertEqual(MenuBarWidgetLayout.formatCount(9), "9", "menu bar count 9")
+        assertEqual(MenuBarWidgetLayout.formatCount(10), "9+", "menu bar count 10 caps at 9+")
+        assertEqual(MenuBarWidgetLayout.symbolName(for: .done, lit: true), "checkmark.circle.fill", "lit done symbol")
+        assertEqual(MenuBarWidgetLayout.symbolName(for: .done, lit: false), "checkmark.circle", "idle done symbol")
+        assertEqual(
+            MenuBarWidgetLayout.symbolName(for: .approval, lit: true), "hand.raised.circle.fill",
+            "lit approval symbol")
+
+        assertEqual(MenuBarWidgetLayout.status(atX: 0, width: 120), .done, "left edge hits done")
+        assertEqual(MenuBarWidgetLayout.status(atX: 29, width: 120), .done, "slot 0 hits done")
+        assertEqual(MenuBarWidgetLayout.status(atX: 31, width: 120), .failed, "slot 1 hits failed")
+        assertEqual(MenuBarWidgetLayout.status(atX: 65, width: 120), .question, "slot 2 hits question")
+        assertEqual(MenuBarWidgetLayout.status(atX: 119, width: 120), .approval, "slot 3 hits approval")
+        assertNil(MenuBarWidgetLayout.status(atX: -1, width: 120), "negative x hits nil")
+        assertNil(MenuBarWidgetLayout.status(atX: 120, width: 120), "right bound x hits nil")
+        assertNil(MenuBarWidgetLayout.status(atX: 10, width: 0), "zero width hits nil")
+
+        assertEqual(
+            OverviewHoverCardView.statusOrder,
+            [.approval, .question, .failed, .done],
+            "overview card lists urgent statuses first"
+        )
+
+        let idleImg = MenuBarWidgetRenderer.makeImage(
+            counts: [:],
+            isWorking: false,
+            workingBorderStyle: .pulsing,
+            baseBorderStyle: .off,
+            baseBorderIntensity: .subtle,
+            baseBorderColor: .blue,
+            phase: 0.72,
+            rainbowPhase: 0
+        )
+        assertEqual(idleImg.size, MenuBarWidgetLayout.imageSize, "expanded menu bar image has fixed size")
+        assertEqual(idleImg.isTemplate, false, "expanded menu bar image preserves status colors")
+
+        assertEqual(
+            MenuBarWidgetRenderer.needsAnimation(
+                isWorking: false, workingBorderStyle: .pulsing, baseBorderStyle: .off),
+            false,
+            "idle menu bar widget needs no animation timer"
+        )
+        assertEqual(
+            MenuBarWidgetRenderer.needsAnimation(
+                isWorking: true, workingBorderStyle: .pulsing, baseBorderStyle: .off),
+            true,
+            "pulsing working border needs animation timer"
+        )
+        assertEqual(
+            MenuBarWidgetRenderer.needsAnimation(
+                isWorking: true, workingBorderStyle: .static, baseBorderStyle: .pulsing),
+            false,
+            "static working border overrides pulsing base border"
+        )
+        assertEqual(
+            MenuBarWidgetRenderer.needsAnimation(
+                isWorking: false, workingBorderStyle: .pulsing, baseBorderStyle: .pulsing),
+            true,
+            "pulsing base border needs animation timer when not working"
+        )
+
+        let screens: [(frame: NSRect, visibleFrame: NSRect)] = [
+            (NSRect(x: 0, y: 0, width: 1440, height: 900), NSRect(x: 0, y: 0, width: 1440, height: 876)),
+            (NSRect(x: 1440, y: 0, width: 1920, height: 1080), NSRect(x: 1440, y: 0, width: 1920, height: 1056)),
+        ]
+        let btnFrame = NSRect(x: 1100, y: 878, width: 126, height: 22)
+        assertEqual(
+            MenuBarWidgetLayout.hitFrame(at: NSPoint(x: 1150, y: 888), buttonFrame: btnFrame, screenFrames: screens),
+            btnFrame,
+            "primary monitor menu bar hover hits button frame"
+        )
+        // Same right-edge offset (1440 - 1226 = 214) mirrored on secondary monitor (1440+1920 - 214 - 126 = 3020)
+        assertEqual(
+            MenuBarWidgetLayout.hitFrame(at: NSPoint(x: 3050, y: 1068), buttonFrame: btnFrame, screenFrames: screens),
+            NSRect(x: 3020, y: 1058, width: 126, height: 22),
+            "secondary monitor menu bar hover resolves mirrored frame"
+        )
+        assertNil(
+            MenuBarWidgetLayout.hitFrame(at: NSPoint(x: 3050, y: 500), buttonFrame: btnFrame, screenFrames: screens),
+            "pointer below menu bar returns nil"
+        )
     }
 
     private func runCodexCLI(_ payload: Data, socketPath: String) async -> (Int32, String, String) {
@@ -1141,6 +1234,7 @@ final class TestRunner {
         var hasWorking = true
         var shownLights: [LightStatus] = []
         var workingShows = 0
+        var overviewShows = 0
         var hides = 0
         var now: TimeInterval = 0
         var scheduled: [(fireAt: TimeInterval, item: DispatchWorkItem)] = []
@@ -1164,6 +1258,7 @@ final class TestRunner {
             hasWorkingSessions: { hasWorking },
             onShowLight: { status, _ in shownLights.append(status) },
             onShowWorking: { workingShows += 1 },
+            onShowOverview: { overviewShows += 1 },
             onHide: { hides += 1 },
             scheduleAfter: { delay, item in
                 scheduled.append((fireAt: now + delay, item: item))
@@ -1223,6 +1318,24 @@ final class TestRunner {
         assertEqual(coordinator.visibleCard, nil, "pending switch hides instead of sticking when working ends")
         assertEqual(workingShows, 2, "no empty working card shown after sessions ended")
         assertEqual(hides, 3, "onHide called when pending switch sees no working sessions")
+
+        // 7. Menu bar hover opens Overview immediately, bridges into card, refreshes live, and hides on exit
+        coordinator.overviewDidChange()
+        assertEqual(overviewShows, 0, "overviewDidChange is a no-op when overview is hidden")
+        coordinator.hoverMenuBar(true)
+        assertEqual(coordinator.visibleCard, .overview, "hovering menu bar opens Overview immediately")
+        assertEqual(overviewShows, 1, "onShowOverview called once")
+        coordinator.overviewDidChange()
+        assertEqual(overviewShows, 2, "overviewDidChange refreshes visible Overview")
+        coordinator.hoverMenuBar(false)
+        advance(by: 0.02)
+        coordinator.hoverCard(true)
+        advance(by: 0.08)
+        assertEqual(coordinator.visibleCard, .overview, "moving pointer into Overview card keeps it open")
+        coordinator.hoverCard(false)
+        advance(by: 0.06)
+        assertEqual(coordinator.visibleCard, nil, "leaving Overview card hides after hideDelay")
+        assertEqual(hides, 4, "onHide called after leaving Overview card")
     }
 
     // Fix 1 & Fix 5: AppFocuser argument validation, "--" separator, and no cold app launch

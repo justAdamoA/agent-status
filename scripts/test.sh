@@ -69,6 +69,7 @@ swiftc \
     "$ROOT_DIR/Sources/AgentStatusApp/SocketServer.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/SoundPlayer.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/PillView.swift" \
+    "$ROOT_DIR/Sources/AgentStatusApp/MenuBarWidgetView.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/FloatingPillWindow.swift" \
     "$ROOT_DIR/Sources/AgentStatusApp/HoverPopover.swift" \
     "$ROOT_DIR/Tests/run-app-tests.swift"

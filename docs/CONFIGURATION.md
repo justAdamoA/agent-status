@@ -6,13 +6,14 @@ All visual and audio preferences are available from the same menu, opened from e
 
 | Setting | Options | Default | Notes |
 | --- | --- | --- | --- |
+| **Menu Bar** | `Compact`, `Expanded` | `Compact` | `Compact` shows the 2×2 icon; `Expanded` replaces it with 4 fixed-width SF Symbol counters (`✓`, `✕`, `?`, `✋`) mirrored across all displays. Hover for a unified overview of all active & working sessions, left-click an active counter to focus its latest session, or right-click (or left-click a `0` counter) for the menu |
 | **Format** | `Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star` | `Vertical Pill` | Resizes in place; hover card adapts to the chosen layout |
 | **Size** | `Compact`, `Medium`, `Large` | `Medium` | Scales LEDs, housing, grip dots, and count badges |
 | **Theme** | `Dark`, `Light`, `System` | `Dark` | Switches floating widget and hover card appearance (`System` follows macOS Appearance) |
 | **LED Symbols** | On / Off | On | Shows crisp SF Symbols inside each LED (`✓`, `✕`, `?`, `✋`) for colorblind accessibility |
-| **Working Border** | `Off`, `Static`, `Pulsing` | `Pulsing` | Orange rim + grip indicator while one or more agents are actively working |
+| **Working Border** | `Off`, `Static`, `Pulsing` | `Pulsing` | Orange rim + grip indicator (and orange capsule on the Expanded menu bar) while one or more agents are actively working |
 | **Working Border → Auto-Expire** | `5 minutes`, `15 minutes`, `1 hour`, `Never` | `5 minutes` | Automatically clears stale working sessions if an agent crashes; refreshed during active turns |
-| **Base Border** | `Off`, `Static`, `Pulsing` · Intensity (`Subtle`, `Strong`) · Color (`Rainbow`, `Blue`, `Green`, `Red`, `Beige`, `Purple`) | `Off` (`Subtle` · `Blue`) | Optional decorative border when idle (overridden by the orange Working Border while active; `Pulsing` Rainbow gently rotates) |
+| **Base Border** | `Off`, `Static`, `Pulsing` · Intensity (`Subtle`, `Strong`) · Color (`Rainbow`, `Blue`, `Green`, `Red`, `Beige`, `Purple`) | `Off` (`Subtle` · `Blue`) | Optional decorative border when idle on both the floating widget and Expanded menu bar (overridden by the orange Working Border while active; `Pulsing` Rainbow gently rotates) |
 | **Light Glow** | `Static`, `Pulsing` | `Pulsing` | Controls the outer glow animation on active 🟢🔴🔵🟡 lights |
 | **Mute Audio** | On / Off | Off | Silences alert sounds while preserving your saved volume level |
 | **Quiet Mode** | Until turned off, `15m`, `30m`, `1h`, `2h` | Off | Silences both audio and macOS notification banners (lights stay active) |
@@ -26,6 +27,6 @@ All visual and audio preferences are available from the same menu, opened from e
 | **Watch Session Files** | On / Off | On | Passively watches local Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) files as a zero-hook fallback (yields automatically when hooks are active) |
 | **Test Lights** | Trigger Done / Failed / Question / Approval, Trigger All 4, Test/Stop Working Border | — | Quickly preview lights, sounds, notifications, and the working border |
 | **Clear All** (`⌘K`) | — | — | Clears all 4 lights, all working sessions (orange border), and any pending approval timers |
-| **Show / Hide Widget** | — | Shown | Hides the floating widget while keeping the menu bar indicator active |
+| **Show / Hide Widget** | — | Shown | Hides or shows the floating widget while keeping the menu bar indicator active (persists across restarts for menu-bar-only mode) |
 | **Reset Position** | — | — | Moves the widget back to the right edge of the display your cursor is on |
 | **Launch at Login** | On / Off | Off | Installs/removes `~/Library/LaunchAgents/com.justadamoa.agent-status.plist` |
