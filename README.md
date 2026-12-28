@@ -126,7 +126,7 @@ All three flows compile native binaries locally (no Gatekeeper warning) and wire
 
 ## Documentation
 
-- **[Install & Permissions](docs/INSTALL.md)** — selective flags (`--agy`, `--codex`, `--opencode`, `--pi`, `--claude`, `--no-hooks`), uninstall, and macOS Automation setup
+- **[Install & Permissions](docs/INSTALL.md)** — selective flags (`--agy`, `--codex`, `--opencode`, `--pi`, `--claude`, `--copilot`, `--no-hooks`), uninstall, and macOS Automation setup
 - **[Supported Integrations & Limits](docs/INTEGRATIONS.md)** — event mappings, edge cases, and known limits for each agent
 - **[Configuration & Menu Options](docs/CONFIGURATION.md)** — full widget, border, audio, notification, and Quiet Mode reference
 - **[CLI & Architecture](docs/ARCHITECTURE.md)** — `agent-status` CLI commands, local Unix socket IPC, passive watcher, and privacy model

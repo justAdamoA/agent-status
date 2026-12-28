@@ -15,8 +15,8 @@ description = "Test the Antigravity hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_agy_hooks.py"
 
 [tasks.e2e]
-description = "Run local-mock E2E suites for all 5 agents"
-depends = ["e2e:agy", "e2e:claude", "e2e:codex", "e2e:opencode", "e2e:pi"]
+description = "Run local-mock E2E suites for all 6 agents"
+depends = ["e2e:agy", "e2e:claude", "e2e:codex", "e2e:opencode", "e2e:pi", "e2e:copilot"]
 
 [tasks."e2e:agy"]
 description = "Run local-mock E2E suite against installed agy CLI"
@@ -43,9 +43,17 @@ run = "python3 scripts/e2e/run_opencode.py"
 description = "Run local-mock E2E suite against installed pi CLI"
 run = "python3 scripts/e2e/run_pi.py"
 
+[tasks."e2e:copilot"]
+description = "Run local-mock E2E suite against installed copilot CLI"
+run = "python3 scripts/e2e/run_copilot.py"
+
 [tasks."test:claude"]
 description = "Test the Claude Code hook installer (Python 3, temp dirs only)"
 run = "python3 Tests/test_claude_hooks.py"
+
+[tasks."test:copilot"]
+description = "Test the GitHub Copilot CLI hook installer (Python 3, temp dirs only)"
+run = "python3 Tests/test_copilot_hooks.py"
 
 [tasks."test:codex"]
 description = "Test Codex hook installer and E2E harness (Python 3, temp dirs only)"
@@ -94,6 +102,14 @@ run = "python3 hooks/install-claude-hooks.py"
 [tasks."remove:claude"]
 description = "Remove only the AgentStatus hooks from ~/.claude/settings.json"
 run = "python3 hooks/install-claude-hooks.py --remove"
+
+[tasks."install:copilot"]
+description = "Install the AgentStatus Copilot CLI hooks (pass --dry-run to preview)"
+run = "python3 hooks/install-copilot-hooks.py"
+
+[tasks."remove:copilot"]
+description = "Remove only the AgentStatus Copilot CLI hooks"
+run = "python3 hooks/install-copilot-hooks.py --remove"
 
 [tasks.uninstall]
 description = "Remove app, CLI, LaunchAgent, and hooks"

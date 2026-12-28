@@ -1,8 +1,9 @@
 .PHONY: help test coverage build install install-no-hooks install-all-hooks uninstall uninstall-purge format lint lint-shell ci check-all all-in clean
 .PHONY: test-opencode install-opencode-plugin remove-opencode-plugin
 .PHONY: test-claude install-claude-hooks remove-claude-hooks test-agy
+.PHONY: test-copilot install-copilot-hooks remove-copilot-hooks
 .PHONY: test-codex install-codex-hooks remove-codex-hooks
-.PHONY: test-pi e2e e2e-server e2e-agy e2e-claude e2e-codex e2e-opencode e2e-pi
+.PHONY: test-pi e2e e2e-server e2e-agy e2e-claude e2e-codex e2e-opencode e2e-pi e2e-copilot
 
 help:
 	@echo "Available targets:"
@@ -11,14 +12,18 @@ help:
 	@echo "  make install-opencode-plugin Install only OpenCode plugin (requires existing CLI)"
 	@echo "  make remove-opencode-plugin  Remove only OpenCode plugin"
 	@echo "  make test-agy          Test the Antigravity hook installer (Python 3, temp dirs only)"
-	@echo "  make e2e               Run local-mock E2E suites for all 5 agents"
+	@echo "  make e2e               Run local-mock E2E suites for all 6 agents"
 	@echo "  make e2e-agy           Run local-mock E2E suite against installed agy CLI"
 	@echo "  make e2e-claude        Run local-mock E2E suite against installed claude CLI"
 	@echo "  make e2e-codex         Run local-mock E2E suite against installed codex CLI"
 	@echo "  make e2e-server        Build the native headless status server for Codex E2E"
 	@echo "  make e2e-opencode      Run local-mock E2E suite against installed opencode CLI"
 	@echo "  make e2e-pi            Run local-mock E2E suite against installed pi CLI"
+	@echo "  make e2e-copilot       Run local-mock E2E suite against installed copilot CLI"
 	@echo "  make test-claude       Test the Claude Code hook installer (Python 3, temp dirs only)"
+	@echo "  make test-copilot      Test the GitHub Copilot CLI hook installer (Python 3, temp dirs only)"
+	@echo "  make install-copilot-hooks   Install ~/.copilot/hooks/agent-status.json (ARGS=--dry-run to preview)"
+	@echo "  make remove-copilot-hooks    Remove only that AgentStatus file"
 	@echo "  make test-pi           Test the Pi extension (Node.js 22.18+)"
 	@echo "  make test-codex        Test the Codex hook installer and E2E harness (Python 3, temp dirs only)"
 	@echo "  make install-codex-hooks    Manage only Codex hooks (ARGS=--dry-run to preview)"
@@ -59,7 +64,10 @@ remove-opencode-plugin:
 test-agy:
 	python3 Tests/test_agy_hooks.py
 
-e2e: e2e-agy e2e-claude e2e-codex e2e-opencode e2e-pi
+e2e: e2e-agy e2e-claude e2e-codex e2e-opencode e2e-pi e2e-copilot
+
+e2e-copilot:
+	python3 scripts/e2e/run_copilot.py $(ARGS)
 
 e2e-agy:
 	python3 scripts/e2e/run_agy.py $(ARGS)
@@ -82,6 +90,9 @@ e2e-pi:
 test-claude:
 	python3 Tests/test_claude_hooks.py
 
+test-copilot:
+	python3 Tests/test_copilot_hooks.py
+
 test-codex:
 	python3 Tests/test_codex_hooks.py
 	python3 Tests/test_codex_e2e.py
@@ -97,6 +108,12 @@ install-claude-hooks:
 
 remove-claude-hooks:
 	python3 hooks/install-claude-hooks.py --remove $(ARGS)
+
+install-copilot-hooks:
+	python3 hooks/install-copilot-hooks.py $(ARGS)
+
+remove-copilot-hooks:
+	python3 hooks/install-copilot-hooks.py --remove $(ARGS)
 
 coverage:
 	./scripts/test.sh --coverage
@@ -137,7 +154,7 @@ lint-shell:
 
 ci: lint coverage build
 
-check-all: lint lint-shell coverage test-opencode test-pi test-agy test-claude test-codex build e2e
+check-all: lint lint-shell coverage test-opencode test-pi test-agy test-claude test-copilot test-codex build e2e
 
 all-in: check-all
 

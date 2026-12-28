@@ -13,6 +13,7 @@ All integrations are strictly **fail-open** — a missing CLI, stopped `AgentSta
 | [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-23 | Hook contract & changelog checked; 19 live E2E scenarios through the native coordinator/store passed (`make e2e-codex`); last GUI smoke test on `0.178.0` (`--no-daemon`) |
 | [OpenCode V2](#opencode-v2) | `2.6.7` | 2026-12-23 | Changelog checked on `2.6.7`; 35 plugin tests, 15 E2E harness tests, and 18 live E2E scenarios (`make e2e-opencode`) passed; original event capture on `2.5.1` |
 | [Pi Coding Agent](#pi-coding-agent) | `1.11.0` | 2026-12-23 | Changelog checked on `1.11.0` (no extension-event changes); 13 extension tests and 13 live E2E scenarios (`make e2e-pi`) passed; live capture on `1.10.0` |
+| [GitHub Copilot CLI](#github-copilot-cli) | `1.0.129` | 2026-12-28 | Hook payloads captured live against a mock model (BYOK, offline); 11 installer tests and 19 live E2E scenarios (`make e2e-copilot`) passed; not yet verified on the GitHub-hosted model path or in tmux |
 
 ---
 
@@ -51,6 +52,24 @@ Added to `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` by [hooks/install-claud
 Click-to-focus works out of the box: hooks run inside your terminal, so the app, iTerm2 tab/pane, and tmux pane are all captured.
 
 **Limits:** Non-interactive runs (`claude -p` / SDK, `CLAUDE_CODE_ENTRYPOINT=sdk-cli`) are ignored; only sessions you can see show lights. Permission prompts that Claude Code reports only as a `Notification` (for example sandbox network-access prompts) show no 🟡. The *Watch Session Files* fallback still covers Claude Code without hooks and yields automatically once hooks report for a session.
+
+---
+
+## GitHub Copilot CLI
+
+Installed as one drop-in file, `${COPILOT_HOME:-~/.copilot}/hooks/agent-status.json`, by [hooks/install-copilot-hooks.py](../hooks/install-copilot-hooks.py) (auto-detected when `~/.copilot` exists by `make install`; or run `make install-copilot-hooks` on its own, `ARGS="--dry-run"` previews). The file is owned by AgentStatus: an existing file with that name that is not ours is never overwritten or removed. Hooks call `agent-status hook copilot <event>`. Already-running Copilot sessions need a restart.
+
+| Light | Copilot CLI Hook Event |
+| --- | --- |
+| 🟠 **Working border** | `userPromptSubmitted`, `postToolUse` |
+| 🟡 **Approval** | `notification` of type `permission_prompt` *(fires only when the approval dialog is actually shown; `permissionRequest` also fires for auto-approved tools, so it is not used)* |
+| 🔵 **Question** | `preToolUse` for the `ask_user` tool (limited to that tool by a matcher), or `agentStop` where the final reply ends with `?` (read from the session's `events.jsonl`) |
+| 🟢 **Done** | `agentStop` |
+| *(Auto-clear)* | `sessionEnd` (`/exit`, `/clear`, terminal close) clears that session's lights |
+
+Click-to-focus works out of the box: hooks run inside your terminal, so the app, iTerm2 tab/pane, and tmux pane are captured.
+
+**Limits:** Esc, Ctrl+C and denying a permission prompt fire no Copilot hook, so the 🟠/🟡 light stays until your next prompt or Auto-Expire. API failures show no 🔴 (Copilot only reports each retry attempt). Subagent events are ignored. Outside autopilot each prompt fires exactly one `agentStop`. In autopilot mode Copilot starts an extra turn after any reply that did not call `task_complete`, and each turn fires its own `userPromptSubmitted`/`agentStop`: the light briefly flips to 🟠 and the final turn's 🟢 replaces an earlier 🔵 or 🟢 (with a second sound/banner). Lights are therefore bumpy in autopilot; normal interactive sessions are unaffected. With assisted permissions (an LLM auto-approves requests) the 🟡 can flash for a moment before the tool runs. `copilot -p` runs are ignored (detected by the missing `COPILOT_LOADER_PID`, which is undocumented). Claude-style hooks in a repo's `.claude/settings.json` also run inside Copilot sessions, so a repo that ships `agent-status hook claude` there would be reported as Claude.
 
 ---
 

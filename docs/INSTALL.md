@@ -34,7 +34,7 @@ brew install justadamoa/tap/agent-status
 Homebrew installs the `agent-status` CLI into your `PATH` and places `AgentStatus.app` inside the Homebrew prefix (Homebrew's sandbox does not edit files in `$HOME` during `brew install`). To finish setup:
 
 ```bash
-# Wire up hooks for detected agents (supports --agy, --codex, --pi, --opencode, --claude, --all-hooks)
+# Wire up hooks for detected agents (supports --agy, --codex, --pi, --opencode, --claude, --copilot, --all-hooks)
 "$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh"
 
 # Optionally link into ~/Applications for Spotlight, then launch
@@ -63,6 +63,7 @@ Both flows compile native release binaries locally (avoiding macOS Gatekeeper qu
   - **OpenAI Codex CLI** — `~/.codex/hooks.json` *(if `~/.codex` exists)*
   - **Pi** — `~/.pi/agent/extensions/agent-status.ts` *(if `~/.pi` exists)*
   - **Claude Code** — `~/.claude/settings.json` *(if `~/.claude` or `$CLAUDE_CONFIG_DIR` exists)*
+  - **GitHub Copilot CLI** — `~/.copilot/hooks/agent-status.json` *(if `~/.copilot` or `$COPILOT_HOME` exists; a single drop-in file that only AgentStatus owns)*
 
 Claude Code's hooks live in your own `settings.json`, so the installer only merges its own entries, keeps a one-time backup, and never touches an invalid JSON file (it warns and the rest of the install continues). Remove just Claude hooks anytime with `agent-status uninstall --claude`, or preview from a local clone with `make install-claude-hooks ARGS="--dry-run"`.
 
@@ -80,7 +81,7 @@ agent-status update --ref main   # Install the latest commit on main
 agent-status version             # Print installed version
 ```
 
-`agent-status update` also accepts `--no-hooks`, `--all-hooks`, `--no-launch`, and per-agent flags (`--agy`, `--codex`, `--pi`, `--opencode`, `--claude`).
+`agent-status update` also accepts `--no-hooks`, `--all-hooks`, `--no-launch`, and per-agent flags (`--agy`, `--codex`, `--pi`, `--opencode`, `--claude`, `--copilot`).
 
 ## Choosing What to Install
 
@@ -90,7 +91,7 @@ You don't need to install every integration — pick whichever flow fits:
 # 1. Recommended: auto-detect and wire up only tools you already have
 make install                                  # or: mise run install
 
-# 2. Pick only specific tools (combine any of --agy, --opencode, --codex, --pi, --claude)
+# 2. Pick only specific tools (combine any of --agy, --opencode, --codex, --pi, --claude, --copilot)
 make install ARGS="--agy --opencode"          # or: mise run install -- --agy --opencode
 
 # 3. App + CLI only (wire up hooks yourself or use the CLI directly)
@@ -112,6 +113,11 @@ make remove-claude-hooks                      # or: mise run remove:claude
 make install-codex-hooks ARGS="--dry-run"
 make install-codex-hooks
 make remove-codex-hooks
+
+# 8. Add or remove just the GitHub Copilot CLI hooks (one drop-in file, ~/.copilot/hooks/agent-status.json)
+make install-copilot-hooks ARGS="--dry-run"
+make install-copilot-hooks                    # or: mise run install:copilot
+make remove-copilot-hooks                     # or: mise run remove:copilot
 ```
 
 Other flags:
@@ -127,7 +133,7 @@ Works directly from the CLI (offline, no git clone needed):
 agent-status uninstall               # Remove app, CLI, LaunchAgent, and all managed hooks/plugins
 agent-status uninstall --purge-prefs # Also delete saved preferences
 agent-status uninstall --hooks-only  # Remove all hooks/plugins, keep the app and CLI
-agent-status uninstall --claude      # Remove only Claude Code hooks (also: --codex, --agy, --opencode, --pi)
+agent-status uninstall --claude      # Remove only Claude Code hooks (also: --codex, --agy, --opencode, --pi, --copilot)
 ```
 
 From a local git clone, `make uninstall` / `make uninstall-purge` (or `mise run uninstall`) invoke the same script.

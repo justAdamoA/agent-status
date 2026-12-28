@@ -7,6 +7,7 @@ INSTALL_CODEX="auto"
 INSTALL_PI="auto"
 INSTALL_OPENCODE="auto"
 INSTALL_CLAUDE="auto"
+INSTALL_COPILOT="auto"
 LAUNCH_APP="yes"
 SKIP_BUILD="no"
 EXPLICIT_HOOK_FLAG="no"
@@ -16,7 +17,7 @@ usage() {
 Usage: ./scripts/install.sh [options]
 
 Builds and installs AgentStatus.app (~/Applications) and the agent-status CLI (~/.local/bin).
-By default, auto-detects installed agent harnesses (~/.gemini, ~/.codex, ~/.pi, ~/.config/opencode, ~/.claude) and wires up their hooks.
+By default, auto-detects installed agent harnesses (~/.gemini, ~/.codex, ~/.pi, ~/.config/opencode, ~/.claude, ~/.copilot) and wires up their hooks.
 For Claude Code this adds hooks to settings.json (backup made once; undo with: make remove-claude-hooks).
 
 Options:
@@ -25,7 +26,8 @@ Options:
   --pi           Install Pi coding agent extension (~/.pi/agent/extensions/agent-status.ts)
   --opencode     Install OpenCode V2 plugin (~/.config/opencode/plugins/agent-status/index.ts)
   --claude       Install Claude Code hooks (${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json; backup made once)
-  --all-hooks    Install hooks/extensions for all supported agents (agy, codex, pi, opencode, claude)
+  --copilot      Install GitHub Copilot CLI hooks (${COPILOT_HOME:-~/.copilot}/hooks/agent-status.json)
+  --all-hooks    Install hooks/extensions for all supported agents (agy, codex, pi, opencode, claude, copilot)
   --no-hooks     Install the app and CLI only (skip all agent hook setup)
   --no-launch    Install without launching AgentStatus.app
   --no-build     Skip rebuilding if dist/ already exists
@@ -41,6 +43,7 @@ set_explicit_hook_mode() {
         INSTALL_PI="no"
         INSTALL_OPENCODE="no"
         INSTALL_CLAUDE="no"
+        INSTALL_COPILOT="no"
     fi
 }
 
@@ -51,8 +54,9 @@ while [[ $# -gt 0 ]]; do
         --pi)        set_explicit_hook_mode; INSTALL_PI="yes"; shift ;;
         --opencode)  set_explicit_hook_mode; INSTALL_OPENCODE="yes"; shift ;;
         --claude)    set_explicit_hook_mode; INSTALL_CLAUDE="yes"; shift ;;
-        --all-hooks) EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="yes"; INSTALL_CODEX="yes"; INSTALL_PI="yes"; INSTALL_OPENCODE="yes"; INSTALL_CLAUDE="yes"; shift ;;
-        --no-hooks)  EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="no"; INSTALL_CODEX="no"; INSTALL_PI="no"; INSTALL_OPENCODE="no"; INSTALL_CLAUDE="no"; shift ;;
+        --copilot)   set_explicit_hook_mode; INSTALL_COPILOT="yes"; shift ;;
+        --all-hooks) EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="yes"; INSTALL_CODEX="yes"; INSTALL_PI="yes"; INSTALL_OPENCODE="yes"; INSTALL_CLAUDE="yes"; INSTALL_COPILOT="yes"; shift ;;
+        --no-hooks)  EXPLICIT_HOOK_FLAG="yes"; INSTALL_AGY="no"; INSTALL_CODEX="no"; INSTALL_PI="no"; INSTALL_OPENCODE="no"; INSTALL_CLAUDE="no"; INSTALL_COPILOT="no"; shift ;;
         --no-launch) LAUNCH_APP="no"; shift ;;
         --no-build)  SKIP_BUILD="yes"; shift ;;
         -h|--help)   usage; exit 0 ;;
@@ -170,12 +174,35 @@ elif [[ "$INSTALL_CLAUDE" == "auto" && -d "$CLAUDE_DIR" ]]; then
     fi
 fi
 
+COPILOT_DIR="${COPILOT_HOME:-$HOME/.copilot}"
+if [[ "$INSTALL_COPILOT" == "yes" ]]; then
+    copilot_out="$(python3 "$ROOT_DIR/hooks/install-copilot-hooks.py" "$HOME/.local/bin/agent-status")"
+    if [[ "$copilot_out" == *"already up to date"* ]]; then
+        log_hook "copilot" "Already up to date ($COPILOT_DIR/hooks/agent-status.json)"
+    else
+        log_hook "copilot" "Installed hooks ($COPILOT_DIR/hooks/agent-status.json)"
+    fi
+    INSTALLED_HOOKS+=("copilot")
+elif [[ "$INSTALL_COPILOT" == "auto" && -d "$COPILOT_DIR" ]]; then
+    # The drop-in file is ours alone; if a foreign file occupies the name, warn and keep going.
+    if copilot_out="$(python3 "$ROOT_DIR/hooks/install-copilot-hooks.py" "$HOME/.local/bin/agent-status")"; then
+        if [[ "$copilot_out" == *"already up to date"* ]]; then
+            log_hook "copilot" "Already up to date ($COPILOT_DIR/hooks/agent-status.json)"
+        else
+            log_hook "copilot" "Installed hooks ($COPILOT_DIR/hooks/agent-status.json)"
+        fi
+        INSTALLED_HOOKS+=("copilot")
+    else
+        log_hook "copilot" "Skipped ($COPILOT_DIR/hooks/agent-status.json left untouched; fix it, then run: make install-copilot-hooks)" >&2
+    fi
+fi
+
 echo ""
 echo "Installed AgentStatus:"
 echo "  App:   $HOME/Applications/AgentStatus.app"
 echo "  CLI:   $HOME/.local/bin/agent-status"
 if [[ ${#INSTALLED_HOOKS[@]} -eq 0 ]]; then
-    echo "  Hooks: none (pass --agy, --codex, --pi, --opencode, --claude, or --all-hooks to install)"
+    echo "  Hooks: none (pass --agy, --codex, --pi, --opencode, --claude, --copilot, or --all-hooks to install)"
 else
     hooks_list=""
     for h in "${INSTALLED_HOOKS[@]}"; do
@@ -187,7 +214,7 @@ else
     done
     echo "  Hooks: $hooks_list"
     echo ""
-    echo "Note: Remove any hook anytime with: agent-status uninstall --<agy|codex|pi|opencode|claude>"
+    echo "Note: Remove any hook anytime with: agent-status uninstall --<agy|codex|pi|opencode|claude|copilot>"
 fi
 
 # Remind user if ~/.local/bin is not in PATH

@@ -9,13 +9,14 @@ REMOVE_CODEX="yes"
 REMOVE_PI="yes"
 REMOVE_OPENCODE="yes"
 REMOVE_CLAUDE="yes"
+REMOVE_COPILOT="yes"
 EXPLICIT_HOOK_FLAG="no"
 
 usage() {
     cat <<'EOF'
 Usage: ./scripts/uninstall.sh [options]
 
-Stops AgentStatus and removes the installed app, CLI, LaunchAgent, and agent hooks/extensions (agy, codex, pi, opencode, claude).
+Stops AgentStatus and removes the installed app, CLI, LaunchAgent, and agent hooks/extensions (agy, codex, pi, opencode, claude, copilot).
 
 Options:
   --purge-prefs  Also delete saved preferences (position, format, size, audio settings)
@@ -25,6 +26,7 @@ Options:
   --pi           Remove only the Pi extension (keeps app and CLI)
   --opencode     Remove only the OpenCode plugin (keeps app and CLI)
   --claude       Remove only Claude Code hooks (keeps app and CLI)
+  --copilot      Remove only GitHub Copilot CLI hooks (keeps app and CLI)
   -h, --help     Show this help message
 EOF
 }
@@ -38,6 +40,7 @@ set_explicit_hook_mode() {
         REMOVE_PI="no"
         REMOVE_OPENCODE="no"
         REMOVE_CLAUDE="no"
+        REMOVE_COPILOT="no"
     fi
 }
 
@@ -50,6 +53,7 @@ while [[ $# -gt 0 ]]; do
         --pi)          set_explicit_hook_mode; REMOVE_PI="yes"; shift ;;
         --opencode)    set_explicit_hook_mode; REMOVE_OPENCODE="yes"; shift ;;
         --claude)      set_explicit_hook_mode; REMOVE_CLAUDE="yes"; shift ;;
+        --copilot)     set_explicit_hook_mode; REMOVE_COPILOT="yes"; shift ;;
         -h|--help)     usage; exit 0 ;;
         *)             echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -78,6 +82,11 @@ fi
 if [[ "$REMOVE_CLAUDE" == "yes" && -f "$ROOT_DIR/hooks/install-claude-hooks.py" ]]; then
     # Never abort the rest of the uninstall because settings.json could not be edited (e.g. invalid JSON).
     python3 "$ROOT_DIR/hooks/install-claude-hooks.py" --remove || echo "Warning: could not remove Claude Code hooks; remove the agent-status entries from settings.json by hand." >&2
+fi
+
+if [[ "$REMOVE_COPILOT" == "yes" && -f "$ROOT_DIR/hooks/install-copilot-hooks.py" ]]; then
+    # A foreign file with our name is left alone; never abort the rest of the uninstall.
+    python3 "$ROOT_DIR/hooks/install-copilot-hooks.py" --remove || echo "Warning: could not remove Copilot CLI hooks; delete ~/.copilot/hooks/agent-status.json by hand." >&2
 fi
 
 if [[ "$REMOVE_PI" == "yes" ]]; then

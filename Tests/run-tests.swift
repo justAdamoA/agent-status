@@ -1459,6 +1459,133 @@ do {
     assertEqual(sub?.status, .approval, "claude subagent permission still needs the user")
 }
 
+// 24. CopilotHookProcessor — event mapping (payload shapes captured from Copilot CLI 1.0.129)
+do {
+    let sid = "2e10a5e6-47a2-4452-9a4a-f9cdeef01aa3"
+    let copilotEnv = sampleEnv.merging([
+        "COPILOT_CLI": "1", "COPILOT_LOADER_PID": "4242", "COPILOT_PROJECT_DIR": "/Users/me/projects/my-app",
+    ]) { _, new in new }
+    func copilot(
+        _ event: String, _ fields: [String: Any] = [:], env: [String: String] = copilotEnv
+    ) -> IPCRequest? {
+        var payload: [String: Any] = [
+            "sessionId": sid, "timestamp": 1_798_470_223_028, "cwd": "/Users/me/projects/my-app/sub",
+        ]
+        payload.merge(fields) { _, new in new }
+        return CopilotHookProcessor.process(event: event, payloadData: encodeJSON(payload), env: env, pollSeconds: 0)
+    }
+
+    // Prompt and tool completion mark the session as working, with raw session id, stable project and focus
+    for event in ["userPromptSubmitted", "postToolUse"] {
+        let req = copilot(event, ["prompt": "do it"])
+        assertEqual(req?.action, .workingStart, "copilot \(event) action")
+        assertEqual(req?.agent, "copilot", "copilot \(event) agent")
+        assertEqual(req?.project, "my-app", "copilot \(event) project from COPILOT_PROJECT_DIR over cwd")
+        assertEqual(req?.conversationId, sid, "copilot \(event) conversationId is the raw sessionId")
+        assertEqual(req?.focus?.bundleId, "com.googlecode.iterm2", "copilot \(event) focus bundleId")
+    }
+    assertEqual(
+        copilot("userPromptSubmitted", env: ["COPILOT_CLI": "1", "COPILOT_LOADER_PID": "1"])?.project, "sub",
+        "copilot project falls back to cwd")
+
+    // Approval comes only from the permission_prompt notification (permissionRequest also fires unprompted)
+    let run = copilot(
+        "notification",
+        [
+            "notification_type": "permission_prompt", "title": "Permission needed",
+            "message": "Run command: rm -rf build",
+        ])
+    assertEqual(run?.action, .set, "copilot approval action")
+    assertEqual(run?.status, .approval, "copilot approval status")
+    assertEqual(run?.detail, "rm -rf build", "copilot approval command detail")
+    assertNil(run?.delaySeconds, "copilot approval is immediate")
+    assertEqual(
+        copilot("notification", ["notification_type": "permission_prompt", "message": "Edit file: /tmp/x/a.txt"])?
+            .detail,
+        "Edit: a.txt", "copilot approval file detail")
+    assertEqual(
+        copilot("notification", ["notification_type": "permission_prompt", "message": "Fetch https://example.com"])?
+            .detail,
+        "Fetch https://example.com", "copilot approval other detail")
+    assertEqual(
+        copilot("notification", ["notification_type": "permission_prompt"])?.detail, "Permission requested",
+        "copilot approval blank detail")
+    assertNil(
+        copilot("notification", ["notification_type": "elicitation_dialog", "message": "Information requested"]),
+        "copilot elicitation notification ignored (preToolUse ask_user owns the question light)")
+    assertNil(copilot("notification", ["notification_type": "idle_prompt"]), "copilot other notification ignored")
+
+    // ask_user -> Question with the message from the JSON-string tool args
+    let args = #"{"message":"Which color?","requestedSchema":{"properties":{"color":{"type":"string"}}}}"#
+    let ask = copilot("preToolUse", ["toolName": "ask_user", "toolArgs": args])
+    assertEqual(ask?.status, .question, "copilot ask_user status")
+    assertEqual(ask?.detail, "Which color?", "copilot ask_user detail")
+    assertEqual(
+        copilot("preToolUse", ["toolName": "ask_user", "toolArgs": "{}"])?.detail, "Waiting for your answer",
+        "copilot ask_user fallback detail")
+    assertNil(copilot("preToolUse", ["toolName": "bash", "toolArgs": "{}"]), "copilot other preToolUse ignored")
+
+    // sessionEnd clears every light of this session only
+    let end = copilot("sessionEnd", ["reason": "user_exit"])
+    assertEqual(end?.action, .clear, "copilot sessionEnd clears")
+    assertEqual(end?.conversationId, sid, "copilot sessionEnd session")
+    assertNil(end?.status, "copilot sessionEnd clears every light of the session")
+
+    // Subagent events share the parent's sessionId but must never touch the lights
+    for event in ["userPromptSubmitted", "postToolUse", "agentStop"] {
+        assertNil(copilot(event, ["agentId": "sub-1", "agentType": "explore"]), "copilot subagent \(event) ignored")
+    }
+
+    // `copilot -p` has no loader process: ignored inside Copilot's hook env, but plain env (tests, manual) works
+    let printEnv = ["COPILOT_CLI": "1", "COPILOT_PROJECT_DIR": "/Users/me/projects/my-app"]
+    assertNil(copilot("userPromptSubmitted", env: printEnv), "copilot -p ignored")
+    assertNil(copilot("agentStop", env: printEnv), "copilot -p stop ignored")
+    assertEqual(copilot("userPromptSubmitted", env: [:])?.action, .workingStart, "copilot without hook env works")
+
+    // Unknown/unhooked events, bad payloads and missing session ids never produce a request
+    for event in ["permissionRequest", "errorOccurred", "sessionStart", "subagentStop", "userPromptTransformed", ""] {
+        assertNil(copilot(event), "copilot \(event) ignored")
+    }
+    assertNil(copilot("agentStop", ["sessionId": ""]), "copilot empty session id ignored")
+    assertNil(
+        CopilotHookProcessor.process(event: "postToolUse", payloadData: Data("not json".utf8), env: copilotEnv),
+        "copilot invalid JSON")
+    assertNil(CopilotHookProcessor.process(event: "postToolUse", payloadData: Data(), env: copilotEnv), "copilot empty")
+
+    // agentStop reads the final assistant text from the transcript: Done, or Question when it ends in "?"
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("copilot-test-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func transcript(_ name: String, messages: [(text: String, at: String)]) -> String {
+        let lines = messages.map { m -> String in
+            let data = encodeJSON(["type": "assistant.message", "timestamp": m.at, "data": ["content": m.text]])
+            return String(decoding: data, as: UTF8.self)
+        }
+        let path = dir.appendingPathComponent(name).path
+        try? (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        return path
+    }
+    let stamp = "2026-12-28T15:03:43.100Z" // within a second of the payload's 1798470223028 ms stop time
+    let done = copilot("agentStop", ["transcriptPath": transcript("done.jsonl", messages: [("All set.", stamp)])])
+    assertEqual(done?.status, .done, "copilot agentStop done status")
+    assertEqual(done?.detail, "All set.", "copilot agentStop done detail")
+    let asked = copilot(
+        "agentStop",
+        ["transcriptPath": transcript("q.jsonl", messages: [("Working on it.\nWhich file should I use?", stamp)])])
+    assertEqual(asked?.status, .question, "copilot agentStop question status")
+    assertEqual(asked?.detail, "Which file should I use?", "copilot agentStop question detail")
+    assertEqual(
+        copilot("agentStop", ["transcriptPath": dir.appendingPathComponent("missing.jsonl").path])?.detail,
+        "Turn finished", "copilot agentStop without transcript")
+    assertEqual(copilot("agentStop")?.status, .done, "copilot agentStop without transcriptPath is Done")
+    // A message from an earlier turn (not written near this stop) must not decide this turn
+    let stale = copilot(
+        "agentStop",
+        ["transcriptPath": transcript("old.jsonl", messages: [("Old question?", "2026-12-28T14:00:00.000Z")])])
+    assertEqual(stale?.status, .done, "copilot agentStop ignores a stale transcript message")
+    assertEqual(stale?.detail, "Turn finished", "copilot agentStop stale detail")
+}
+
 // MARK: - Updater & Version tests
 
 do {

@@ -101,7 +101,7 @@ SUPPORT_DIR="$RESOURCES_DIR/support"
 mkdir -p "$SUPPORT_DIR/scripts" "$SUPPORT_DIR/hooks"
 cp "$ROOT_DIR/scripts/uninstall.sh" "$ROOT_DIR/scripts/install-opencode-plugin.sh" "$SUPPORT_DIR/scripts/"
 chmod +x "$SUPPORT_DIR/scripts/uninstall.sh" "$SUPPORT_DIR/scripts/install-opencode-plugin.sh"
-cp "$ROOT_DIR/hooks/install-agy-hooks.py" "$ROOT_DIR/hooks/install-codex-hooks.py" "$ROOT_DIR/hooks/install-claude-hooks.py" "$SUPPORT_DIR/hooks/"
+cp "$ROOT_DIR/hooks/install-agy-hooks.py" "$ROOT_DIR/hooks/install-codex-hooks.py" "$ROOT_DIR/hooks/install-claude-hooks.py" "$ROOT_DIR/hooks/install-copilot-hooks.py" "$SUPPORT_DIR/hooks/"
 
 cat > "$CONTENTS_DIR/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>

@@ -61,6 +61,9 @@ jobs:
       - name: Run Claude Code hook installer tests
         run: make test-claude
 
+      - name: Run GitHub Copilot CLI hook installer tests
+        run: make test-copilot
+
       - name: Run Codex hook installer and E2E harness tests
         run: make test-codex
 
@@ -99,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        agent: [claude, agy, codex, opencode, pi]
+        agent: [claude, agy, codex, opencode, pi, copilot]
 
     steps:
       - name: Checkout
@@ -151,6 +154,13 @@ jobs:
         run: |
           npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest
           pi --version
+
+      - name: Install latest GitHub Copilot CLI (copilot)
+        if: matrix.agent == 'copilot'
+        run: |
+          curl -fsSL https://gh.io/copilot-install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/copilot" --version
 
       - name: Build native Codex E2E status server
         if: matrix.agent == 'codex'

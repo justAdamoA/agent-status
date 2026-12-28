@@ -12,9 +12,10 @@ func printUsage() {
           agent-status status [--json]
           agent-status ping
           agent-status update [--check] [--force] [--ref TAG|BRANCH] [--no-hooks] [--no-launch]
-          agent-status uninstall [--purge-prefs] [--hooks-only] [--agy|--codex|--pi|--opencode|--claude]
+          agent-status uninstall [--purge-prefs] [--hooks-only] [--agy|--codex|--pi|--opencode|--claude|--copilot]
           agent-status version
           agent-status hook <agy|codex|claude>  Read hook JSON from stdin and update lights
+          agent-status hook copilot <event>     Same for GitHub Copilot CLI (event name given as argument)
         """
     print(text)
 }
@@ -179,6 +180,10 @@ func run() -> Int32 {
             request = CodexHookProcessor.process(payloadData: stdinData)
         case "claude":
             request = ClaudeHookProcessor.process(payloadData: stdinData)
+        case "copilot":
+            request =
+                positional.count > 1
+                ? CopilotHookProcessor.process(event: positional[1], payloadData: stdinData) : nil
         default:
             fputs("Unsupported hook provider: \(provider)\n", stderr)
             print("{}")
@@ -215,7 +220,7 @@ func runUpdate(positional: [String], flags: [String: String]) -> Int32 {
               --no-hooks           Skip agent hook installation
               --all-hooks          Install hooks for all supported agents
               --no-launch          Skip relaunching AgentStatus.app
-              --agy, --codex, --pi, --opencode, --claude
+              --agy, --codex, --pi, --opencode, --claude, --copilot
                                    Install hooks only for the specified agent(s)
             """)
         return 0
@@ -223,7 +228,7 @@ func runUpdate(positional: [String], flags: [String: String]) -> Int32 {
 
     let knownUpdaterFlags: Set<String> = ["check", "force", "ref", "version", "repo", "help"]
     let forwardableFlags: [String] = [
-        "agy", "codex", "pi", "opencode", "claude", "all-hooks", "no-hooks", "no-launch",
+        "agy", "codex", "pi", "opencode", "claude", "copilot", "all-hooks", "no-hooks", "no-launch",
     ]
     let allowedFlags = knownUpdaterFlags.union(forwardableFlags)
 
@@ -320,12 +325,13 @@ func runUninstall(positional: [String], flags: [String: String]) -> Int32 {
               --pi           Remove only the Pi extension
               --opencode     Remove only the OpenCode plugin
               --claude       Remove only Claude Code hooks
+              --copilot      Remove only GitHub Copilot CLI hooks
             """)
         return 0
     }
 
     let forwardableFlags: [String] = [
-        "purge-prefs", "hooks-only", "agy", "codex", "pi", "opencode", "claude",
+        "purge-prefs", "hooks-only", "agy", "codex", "pi", "opencode", "claude", "copilot",
     ]
     let allowedFlags = Set(forwardableFlags).union(["help"])
 
@@ -340,7 +346,7 @@ func runUninstall(positional: [String], flags: [String: String]) -> Int32 {
 
     let env = ProcessInfo.processInfo.environment
     let isHomebrew = AgentStatusUpdater.isHomebrewManaged()
-    let hookOnlyFlags = ["hooks-only", "agy", "codex", "pi", "opencode", "claude"]
+    let hookOnlyFlags = ["hooks-only", "agy", "codex", "pi", "opencode", "claude", "copilot"]
     let removesApp = !hookOnlyFlags.contains { flags[$0] != nil }
     if isHomebrew && removesApp {
         print("AgentStatus was installed via Homebrew.")
