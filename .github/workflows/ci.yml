@@ -11,6 +11,7 @@ on:
       - "!assets/AppIcon.png"
       - ".github/workflows/pages.yml"
       - ".github/workflows/wiki.yml"
+      - "scripts/sync-wiki.py"
   pull_request:
     paths-ignore:
       - "site/**"
@@ -20,6 +21,7 @@ on:
       - "!assets/AppIcon.png"
       - ".github/workflows/pages.yml"
       - ".github/workflows/wiki.yml"
+      - "scripts/sync-wiki.py"
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:

@@ -89,11 +89,7 @@ def transform_doc(raw: str, source_rel: str, repo: str, ref: str) -> str:
     body = rewrite_links(body, source_rel, repo, ref)
 
     source_url = f"https://github.com/{repo}/blob/{ref}/{source_rel}"
-    footer = (
-        "\n---\n\n"
-        f"*Synced automatically from [`{source_rel}`]({source_url}). "
-        "Please open a PR against the main repository rather than editing this Wiki page directly.*\n"
-    )
+    footer = f"\n---\n\n*Source: [`{source_rel}`]({source_url})*\n"
     return body + footer
 
 
@@ -142,6 +138,13 @@ def render_sidebar(repo: str) -> str:
 """
 
 
+def render_footer(repo: str, ref: str) -> str:
+    return f"""**AgentStatus** — [Repository](https://github.com/{repo}) · [Report an Issue](https://github.com/{repo}/issues) · [Releases](https://github.com/{repo}/releases/latest) · [Website](https://agentstatus.app) · [MIT License](https://github.com/{repo}/blob/{ref}/LICENSE)
+
+*Wiki pages are auto-synced from `docs/` in the main repository — please open a PR there to suggest edits.*
+"""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="Repository root")
@@ -154,6 +157,7 @@ def main() -> None:
 
     (args.out / "Home.md").write_text(render_home(args.repo), encoding="utf-8")
     (args.out / "_Sidebar.md").write_text(render_sidebar(args.repo), encoding="utf-8")
+    (args.out / "_Footer.md").write_text(render_footer(args.repo, args.ref), encoding="utf-8")
 
     for source_rel, dest_name, _ in PAGES:
         source_path = args.root / source_rel
