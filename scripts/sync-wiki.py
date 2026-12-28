@@ -99,7 +99,7 @@ def render_home(repo: str) -> str:
 ## Guides
 
 - **[Installation & Permissions](Installation)** — one-line installer, Homebrew, selective hook flags, updates, uninstall, and iTerm2 Automation setup
-- **[Supported Integrations & Limits](Integrations)** — Antigravity (`agy`), Claude Code, OpenAI Codex CLI, OpenCode V2, and Pi Coding Agent
+- **[Supported Integrations & Limits](Integrations)** — Antigravity (`agy`), Claude Code, OpenAI Codex CLI, GitHub Copilot CLI, OpenCode V2, and Pi Coding Agent
 - **[Configuration & Menu Options](Configuration)** — widget shapes, sizes, themes, borders, sounds, Notification Center banners, hotkeys, and Quiet Mode
 - **[CLI Usage & Architecture](CLI-and-Architecture)** — `agent-status` CLI commands, local Unix socket IPC, passive session watcher, and privacy model
 - **[Contributing & Development](Contributing)** — running tests, coverage, formatting/linting, and project layout

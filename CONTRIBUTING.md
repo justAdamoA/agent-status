@@ -18,8 +18,9 @@ make test-opencode  # or: mise run test:opencode
 make e2e-opencode
 make e2e-opencode ARGS="--only subagent_no_early_done"
 
-# Claude Code hook installer tests (Python 3 standard library; temp directories only)
+# Claude Code & GitHub Copilot CLI hook installer tests (Python 3 standard library; temp directories only)
 make test-claude    # or: mise run test:claude
+make test-copilot   # or: mise run test:copilot
 
 # Pi extension tests (Node.js 22.18+; replays real captured Pi event sequences)
 make test-pi        # or: mise run test:pi
@@ -48,11 +49,11 @@ Before opening a PR:
 
 ```text
 Sources/
-  AgentStatusCore/   # Shared models, Unix socket IPC client, agy/codex/claude hook classifiers, session file parser
+  AgentStatusCore/   # Shared models, Unix socket IPC client, agy/codex/claude/copilot hook classifiers, session file parser
   AgentStatusApp/    # macOS floating widget, hover card, menu bar, notifications, sound player, app focuser
-  agent-status-cli/  # Native CLI (`set`, `working`, `clear`, `status`, `ping`, `hook <agy|codex|claude>`)
-Tests/               # Core, app/IPC, OpenCode, Claude installer, and Pi extension test suites
-hooks/               # Antigravity, Codex, Claude Code, OpenCode, and Pi hook configs, extensions & installers
+  agent-status-cli/  # Native CLI (`set`, `working`, `clear`, `status`, `ping`, `hook <agy|codex|claude|copilot>`)
+Tests/               # Core, app/IPC, OpenCode, hook installer, and Pi extension test suites
+hooks/               # Antigravity, Codex, Claude Code, Copilot CLI, OpenCode, and Pi hook configs, extensions & installers
 scripts/             # build-app.sh, test.sh, install.sh, uninstall.sh, generate-icon.swift
 docs/                # Public user documentation (install, integrations, configuration, architecture)
 .github/workflows/   # macOS CI workflow (format lint, tests with coverage, app build)

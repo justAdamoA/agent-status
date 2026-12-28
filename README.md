@@ -39,37 +39,43 @@ Click any lit light, hover row, or notification banner — or press a global hot
 
 <table align="center">
   <tr>
-    <td align="center" width="16%">
+    <td align="center" width="14%">
       <a href="docs/INTEGRATIONS.md#antigravity-agy">
         <img src="assets/logos/antigravity.svg" width="36" height="36" alt="Antigravity" /><br />
         <strong>Antigravity</strong>
       </a>
     </td>
-    <td align="center" width="16%">
+    <td align="center" width="14%">
       <a href="docs/INTEGRATIONS.md#claude-code">
         <img src="assets/logos/claude.svg" width="36" height="36" alt="Claude Code" /><br />
         <strong>Claude Code</strong>
       </a>
     </td>
-    <td align="center" width="16%">
+    <td align="center" width="14%">
       <a href="docs/INTEGRATIONS.md#openai-codex-cli">
         <img src="assets/logos/codex.svg" width="36" height="36" alt="OpenAI Codex CLI" /><br />
         <strong>Codex CLI</strong>
       </a>
     </td>
-    <td align="center" width="16%">
+    <td align="center" width="14%">
+      <a href="docs/INTEGRATIONS.md#github-copilot-cli">
+        <img src="assets/logos/copilot.svg" width="36" height="36" alt="GitHub Copilot CLI" /><br />
+        <strong>Copilot CLI</strong>
+      </a>
+    </td>
+    <td align="center" width="14%">
       <a href="docs/INTEGRATIONS.md#opencode-v2">
         <img src="assets/logos/opencode.svg" width="36" height="36" alt="OpenCode V2" /><br />
         <strong>OpenCode</strong>
       </a>
     </td>
-    <td align="center" width="16%">
+    <td align="center" width="14%">
       <a href="docs/INTEGRATIONS.md#pi-coding-agent">
         <img src="assets/logos/pi.svg" width="36" height="36" alt="Pi Coding Agent" /><br />
         <strong>Pi</strong>
       </a>
     </td>
-    <td align="center" width="16%">
+    <td align="center" width="14%">
       <a href="docs/ARCHITECTURE.md#cli-usage">
         <img src="assets/logos/cli.svg" width="36" height="36" alt="Any CLI or Script" /><br />
         <strong>Any CLI</strong>
@@ -122,7 +128,7 @@ All three flows compile native binaries locally (no Gatekeeper warning) and wire
 
 - **Update anytime:** `agent-status update` (or `brew upgrade agent-status` for Homebrew installs).
 - **Exact iTerm2 tab focus:** Allow **AgentStatus → iTerm2** in *System Settings → Privacy & Security → Automation*.
-- **Uninstall:** `agent-status uninstall` (or `"$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh" --remove && brew uninstall agent-status` for Homebrew installs; add `--purge-prefs` to clear preferences, or `--claude`/`--codex`/`--agy`/`--opencode`/`--pi` to remove one agent's hooks).
+- **Uninstall:** `agent-status uninstall` (or `"$(brew --prefix agent-status)/share/agent-status/setup-hooks.sh" --remove && brew uninstall agent-status` for Homebrew installs; add `--purge-prefs` to clear preferences, or `--claude`/`--codex`/`--copilot`/`--agy`/`--opencode`/`--pi` to remove one agent's hooks).
 
 ## Documentation
 

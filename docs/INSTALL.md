@@ -5,7 +5,7 @@
 ## Requirements
 
 - **macOS 14 (Sonoma)** or later (Apple Silicon or Intel)
-- **Apple Command Line Tools** (`xcode-select --install`) — provides `swiftc` and `python3`. The full Xcode app is **not** required, and `python3` is only used by the optional `agy`, Codex, and Claude Code hook installers (never at runtime).
+- **Apple Command Line Tools** (`xcode-select --install`) — provides `swiftc` and `python3`. The full Xcode app is **not** required, and `python3` is only used by the optional `agy`, Codex, Claude Code, and Copilot CLI hook installers (never at runtime).
 
 ## Quick Install
 
@@ -123,7 +123,7 @@ make remove-copilot-hooks                     # or: mise run remove:copilot
 Other flags:
 
 - `--no-launch` — skip launching `AgentStatus.app` after install
-- `--all-hooks` / `make install-all-hooks` — force-install hooks for all 5 integrations even if their config directories don't exist yet
+- `--all-hooks` / `make install-all-hooks` — force-install hooks for all 6 integrations even if their config directories don't exist yet
 
 ## Uninstall
 

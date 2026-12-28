@@ -30,7 +30,7 @@ Options:
   --repo <owner/name>  GitHub repository (default: justadamoa/agent-status)
   -h, --help           Show this help message
 
-All other flags (--agy, --codex, --pi, --opencode, --claude, --all-hooks, --no-hooks, --no-launch)
+All other flags (--agy, --codex, --pi, --opencode, --claude, --copilot, --all-hooks, --no-hooks, --no-launch)
 are forwarded directly to scripts/install.sh.
 EOF
 }
