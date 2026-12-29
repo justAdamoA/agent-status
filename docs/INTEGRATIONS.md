@@ -8,11 +8,11 @@ All integrations are strictly **fail-open** — a missing CLI, stopped `AgentSta
 
 | Agent | Last Verified | Date | Notes |
 | --- | --- | --- | --- |
-| [Antigravity (`agy`)](#antigravity-agy) | `1.6.3` | 2026-12-23 | Hook contract & changelog checked on `1.6.3`; live capture on `1.5.32` |
-| [Claude Code](#claude-code) | `2.1.357` | 2026-12-23 | Changelog checked through `2.1.357` (no hook or payload changes); 15 live E2E scenarios (`make e2e-claude`) passed; `Interrupt` hook requires `2.1.335+` |
-| [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-23 | Hook contract & changelog checked; 19 live E2E scenarios through the native coordinator/store passed (`make e2e-codex`); last GUI smoke test on `0.178.0` (`--no-daemon`) |
-| [OpenCode V2](#opencode-v2) | `2.6.7` | 2026-12-23 | Changelog checked on `2.6.7`; 35 plugin tests, 15 E2E harness tests, and 18 live E2E scenarios (`make e2e-opencode`) passed; original event capture on `2.5.1` |
-| [Pi Coding Agent](#pi-coding-agent) | `1.11.0` | 2026-12-23 | Changelog checked on `1.11.0` (no extension-event changes); 13 extension tests and 13 live E2E scenarios (`make e2e-pi`) passed; live capture on `1.10.0` |
+| [Antigravity (`agy`)](#antigravity-agy) | `1.6.5` | 2026-12-29 | Hook contract & changelog checked on `1.6.5` (no hook or payload changes); live capture on `1.5.32` |
+| [Claude Code](#claude-code) | `2.1.358` | 2026-12-29 | Changelog checked through `2.1.358` (no hook or payload changes); 15 live E2E scenarios (`make e2e-claude`) passed; `Interrupt` hook requires `2.1.335+` |
+| [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-29 | 45 installer/harness tests and 19 live E2E scenarios through the native coordinator/store passed (`make test-codex`, `make e2e-codex`), including buffered terminal input during tool interruption; last GUI smoke test on `0.178.0` (`--no-daemon`) |
+| [OpenCode V2](#opencode-v2) | `2.7.0` | 2026-12-29 | 45 plugin tests, 21 E2E harness tests, and 22 live E2E scenarios (`make e2e-opencode`) passed, including late startup binding, finite subagent background work, persistent shells, and mid-turn reload focus; original event capture on `2.5.1` |
+| [Pi Coding Agent](#pi-coding-agent) | `1.12.0` | 2026-12-29 | Changelog checked on `1.12.0` (no extension-event changes); 13 extension tests and 13 live E2E scenarios (`make e2e-pi`) passed; live capture on `1.10.0` |
 | [GitHub Copilot CLI](#github-copilot-cli) | `1.0.129` | 2026-12-28 | Hook payloads captured live against a mock model (BYOK, offline); 11 installer tests and 19 live E2E scenarios (`make e2e-copilot`) passed; not yet verified on the GitHub-hosted model path or in tmux |
 
 ---
@@ -92,6 +92,8 @@ A Codex-only coordinator combines hook metadata with a read-only watcher of the 
 
 **Local verification:** `make e2e-codex` builds a headless test server from the real app sources and runs the installed Codex against a local mock API and an explicit synthetic test-model catalog, with no API key required. Each scenario has its own temporary home, workspace, and terminal session. It checks actual lights, Working, root rollout completion, and completion-callback counts, including terminal API failure, recovery after a retry, structured questions and typed answers, approval rejection, interruption during tools, real subagent completion, concurrent-session isolation, terminal focus metadata, and fail-open hooks (including a real Codex turn with its status socket unavailable). Use `ARGS="--only done"` to select a scenario; full terminal, rollout, IPC, and state artifacts are saved under `.build-swiftc/e2e/artifacts/`. `make test-codex` checks the installer and harness without Codex. These tests do not exercise window rendering, sounds, notification banners, or AppleScript focus.
 
+The harness submits prompts with bracketed paste so buffered terminal input cannot fold Enter into the pasted text and leave the prompt unsubmitted. `interrupt_during_tool` deliberately buffers input to reproduce a busy CI terminal, then verifies that the tool starts before Esc and the session stays clear beyond the command's original finish time.
+
 Manage Codex hooks independently without rebuilding/restarting the app:
 
 ```bash
@@ -110,24 +112,30 @@ Auto-discovered local server plugin installed to `~/.config/opencode/plugins/age
 
 | Light | OpenCode V2 Event |
 | --- | --- |
-| 🟠 **Working border** | `session.execution.started` and `session.step.started`; refreshed during long work and held while nested subagents run |
+| 🟠 **Working border** | `session.execution.started` and `session.step.started`; refreshed during long work and held while nested subagent jobs run, including their finite background work |
 | 🟡 **Approval** | `permission.asked` (immediate; no guesses for auto-allowed tools) |
 | 🔵 **Question** | `form.created`, or a successful final reply whose last meaningful line ends with `?` |
-| 🟢 **Done** | `session.execution.succeeded` (not intermediate text or individual tool completion) |
+| 🟢 **Done** | `session.execution.succeeded` after tracked subagent jobs settle (not intermediate text or individual tool completion) |
 | 🔴 **Failed** | `session.execution.failed` (retries and individual tool errors are not terminal failures) |
 | *(Auto-clear)* | Work resumes, input resolves, or the session is interrupted, deleted, archived, or moved |
 
 All commands use an explicit `opencode:<session ID>` so multiple sessions remain independent. Working refreshes every 60 seconds during long runs. Pending permissions/forms keep their attention light until resolved. Internal child sessions show input blockers without ringing for routine completion, even when their session metadata is temporarily unavailable.
 
+Subagent jobs are tracked through `experimental.job.updated`: a child execution can succeed before its background work finishes. The parent stays Working until the job settles, then waits briefly for its final reply. Shells marked `persistent: true` do not hold subagent completion.
+
 **Click-to-focus:** OpenCode's shared background server has no terminal environment, so a lightweight TUI companion (`tui.ts`, installed beside `index.ts` and `rpc.ts`) binds each TUI session's `TERM_PROGRAM`, `__CFBundleIdentifier`, `ITERM_SESSION_ID`, `TERM_SESSION_ID`, and `TMUX_PANE` to the server plugin (covering the session and its subagents). Sessions never opened in a TUI (desktop app, `opencode run`) remain unfocusable rather than jumping to an unrelated terminal.
 
-**Limits:** Local server only. The plugin observes events after loading; already-pending input may need a new prompt.
+The TUI rebinds on plugin reload and resumed steps. Active terminal bindings survive for up to five seconds across a server plugin reload, in process memory only, so even an instant resumed reply keeps its focus target before the RPC arrives.
+
+On a cold start, the first Working event can precede the TUI's binding. A late binding refreshes that session's Working light immediately rather than waiting for the next heartbeat. Identical rebinds are ignored, and binding never resends Question, Approval, or completion alerts. The E2E harness checks the read-only `agent-status.bound` RPC before submitting a prompt, with a separate gated test covering late binding.
+
+**Limits:** Local server only. The plugin observes events after loading; already-pending input or subagent jobs may need a new prompt. `experimental.job.updated` is an experimental OpenCode API, covered by unit and live integration tests.
 
 ---
 
 ## Pi Coding Agent
 
-Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](../hooks/pi/agent-status.ts)). Pi runs the extension inside its own process, so the terminal focus environment (`TERM_PROGRAM`, `ITERM_SESSION_ID`, `TMUX_PANE`) reaches the CLI directly. Verified against Pi 1.11.0 (event capture from 1.10.0):
+Auto-discovered TypeScript extension installed to `~/.pi/agent/extensions/agent-status.ts` (see [hooks/pi/agent-status.ts](../hooks/pi/agent-status.ts)). Pi runs the extension inside its own process, so the terminal focus environment (`TERM_PROGRAM`, `ITERM_SESSION_ID`, `TMUX_PANE`) reaches the CLI directly. Verified against Pi 1.12.0 (event capture from 1.10.0):
 
 | Light | Pi Extension Event |
 | --- | --- |
