@@ -451,6 +451,7 @@ final class TestRunner {
         assertEqual(store.hotkeysEnabled, true, "default hotkeysEnabled")
         assertEqual(store.hotkeyOrder, .latestFirst, "default hotkeyOrder")
         assertEqual(store.menuBarStyle, .compact, "default menuBarStyle")
+        assertEqual(store.hoverStyle, .unified, "default hoverStyle")
         assertEqual(store.isFloatingWidgetVisible, true, "default isFloatingWidgetVisible")
 
         // Mutate and verify reload from same UserDefaults suite
@@ -473,6 +474,7 @@ final class TestRunner {
         store.hotkeysEnabled = false
         store.hotkeyOrder = .earliestFirst
         store.menuBarStyle = .expanded
+        store.hoverStyle = .perLight
         store.isFloatingWidgetVisible = false
 
         let reloaded = StatusStore(defaults: defaults)
@@ -495,6 +497,7 @@ final class TestRunner {
         assertEqual(reloaded.hotkeysEnabled, false, "persisted hotkeysEnabled")
         assertEqual(reloaded.hotkeyOrder, .earliestFirst, "persisted hotkeyOrder")
         assertEqual(reloaded.menuBarStyle, .expanded, "persisted menuBarStyle")
+        assertEqual(reloaded.hoverStyle, .perLight, "persisted hoverStyle")
         assertEqual(reloaded.isFloatingWidgetVisible, false, "persisted isFloatingWidgetVisible")
 
         // Expired quiet mode resets on init
@@ -856,6 +859,7 @@ final class TestRunner {
         assertEqual(WidgetFormat.star.id, "star", "rawValue id")
         assertEqual(WorkingTimeout.never.id, 0, "Int rawValue id")
         assertEqual(MenuBarStyle.allCases.map(\.label), ["Compact", "Expanded"], "MenuBarStyle labels")
+        assertEqual(HoverStyle.allCases.map(\.label), ["Unified", "Per Light"], "HoverStyle labels")
     }
 
     private func testMenuBarWidgetHelpers() {
@@ -1232,9 +1236,10 @@ final class TestRunner {
 
     private func testHoverPopoverCoordinatorTransitions() async {
         var hasWorking = true
+        var isUnified = false
         var shownLights: [LightStatus] = []
         var workingShows = 0
-        var overviewShows = 0
+        var overviewAnchors: [HoverPopoverCoordinator.OverviewAnchor] = []
         var hides = 0
         var now: TimeInterval = 0
         var scheduled: [(fireAt: TimeInterval, item: DispatchWorkItem)] = []
@@ -1256,9 +1261,10 @@ final class TestRunner {
             hideDelay: 0.04,
             workingSwitchDelay: 0.08,
             hasWorkingSessions: { hasWorking },
+            isUnifiedHover: { isUnified },
             onShowLight: { status, _ in shownLights.append(status) },
             onShowWorking: { workingShows += 1 },
-            onShowOverview: { overviewShows += 1 },
+            onShowOverview: { overviewAnchors.append($0) },
             onHide: { hides += 1 },
             scheduleAfter: { delay, item in
                 scheduled.append((fireAt: now + delay, item: item))
@@ -1321,21 +1327,100 @@ final class TestRunner {
 
         // 7. Menu bar hover opens Overview immediately, bridges into card, refreshes live, and hides on exit
         coordinator.overviewDidChange()
-        assertEqual(overviewShows, 0, "overviewDidChange is a no-op when overview is hidden")
+        assertEqual(overviewAnchors, [], "overviewDidChange is a no-op when overview is hidden")
         coordinator.hoverMenuBar(true)
-        assertEqual(coordinator.visibleCard, .overview, "hovering menu bar opens Overview immediately")
-        assertEqual(overviewShows, 1, "onShowOverview called once")
+        assertEqual(coordinator.visibleCard, .overview(.menuBar), "hovering menu bar opens Overview immediately")
+        assertEqual(overviewAnchors, [.menuBar], "onShowOverview called once with menuBar anchor")
         coordinator.overviewDidChange()
-        assertEqual(overviewShows, 2, "overviewDidChange refreshes visible Overview")
+        assertEqual(overviewAnchors, [.menuBar, .menuBar], "overviewDidChange refreshes visible menuBar Overview")
         coordinator.hoverMenuBar(false)
         advance(by: 0.02)
         coordinator.hoverCard(true)
         advance(by: 0.08)
-        assertEqual(coordinator.visibleCard, .overview, "moving pointer into Overview card keeps it open")
+        assertEqual(coordinator.visibleCard, .overview(.menuBar), "moving pointer into Overview card keeps it open")
         coordinator.hoverCard(false)
         advance(by: 0.06)
         assertEqual(coordinator.visibleCard, nil, "leaving Overview card hides after hideDelay")
         assertEqual(hides, 4, "onHide called after leaving Overview card")
+
+        // 8. Unified mode on the floating pill opens Overview even when idle, never flickers across LEDs,
+        // bridges into the card, refreshes at the pill anchor, and hands off cleanly to the menu bar.
+        isUnified = true
+        hasWorking = false
+        coordinator.hoverHousing(false)
+        overviewAnchors.removeAll()
+
+        coordinator.hoverHousing(true)
+        assertEqual(
+            coordinator.visibleCard, .overview(.pill), "unified housing hover opens pill Overview even when idle")
+        assertEqual(overviewAnchors, [.pill], "unified housing hover shows pill anchor once")
+
+        coordinator.hoverLight(.done, index: 0, hovering: true)
+        coordinator.hoverLight(.done, index: 0, hovering: false)
+        coordinator.hoverLight(.question, index: 2, hovering: true)
+        assertEqual(coordinator.visibleCard, .overview(.pill), "sweeping across LEDs keeps pill Overview open")
+        assertEqual(overviewAnchors, [.pill], "sweeping across LEDs does not re-present pill Overview")
+
+        coordinator.overviewDidChange()
+        assertEqual(overviewAnchors, [.pill, .pill], "overviewDidChange refreshes pill Overview at pill anchor")
+
+        coordinator.hoverLight(.question, index: 2, hovering: false)
+        coordinator.hoverHousing(false)
+        advance(by: 0.02)
+        coordinator.hoverCard(true)
+        advance(by: 0.08)
+        assertEqual(coordinator.visibleCard, .overview(.pill), "moving from pill into unified card keeps it open")
+        coordinator.hoverCard(false)
+        advance(by: 0.06)
+        assertEqual(coordinator.visibleCard, nil, "leaving unified pill card hides after hideDelay")
+
+        // Direct LED hover without prior housing hover also opens pill Overview, and menu bar takes over cleanly
+        coordinator.hoverLight(.failed, index: 1, hovering: true)
+        assertEqual(coordinator.visibleCard, .overview(.pill), "direct LED hover in unified mode opens pill Overview")
+        coordinator.hoverMenuBar(true)
+        assertEqual(coordinator.visibleCard, .overview(.menuBar), "menu bar hover switches anchor to menuBar")
+        coordinator.overviewDidChange()
+        assertEqual(overviewAnchors.last, .menuBar, "overviewDidChange follows menuBar anchor after handoff")
+        coordinator.dismissImmediately()
+
+        // 9. Overview popover placement: menu bar below, vertical left/right centered, horizontal above/below centered
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let card = NSSize(width: 240, height: 160)
+        assertEqual(
+            HoverPopoverController.overviewOrigin(
+                cardSize: card, anchorFrame: NSRect(x: 1000, y: 878, width: 148, height: 22),
+                format: nil, screenFrame: screen),
+            NSPoint(x: 954, y: 712),
+            "menu bar overview anchors centered below bar"
+        )
+        assertEqual(
+            HoverPopoverController.overviewOrigin(
+                cardSize: card, anchorFrame: NSRect(x: 1350, y: 360, width: 60, height: 180),
+                format: .vertical, screenFrame: screen),
+            NSPoint(x: 1104, y: 370),
+            "vertical pill on right half anchors overview to its left, vertically centered"
+        )
+        assertEqual(
+            HoverPopoverController.overviewOrigin(
+                cardSize: card, anchorFrame: NSRect(x: 20, y: 360, width: 60, height: 180),
+                format: .vertical, screenFrame: screen),
+            NSPoint(x: 86, y: 370),
+            "vertical pill on left half anchors overview to its right, vertically centered"
+        )
+        assertEqual(
+            HoverPopoverController.overviewOrigin(
+                cardSize: card, anchorFrame: NSRect(x: 600, y: 780, width: 180, height: 60),
+                format: .horizontal, screenFrame: screen),
+            NSPoint(x: 570, y: 614),
+            "horizontal pill on upper half anchors overview centered below"
+        )
+        assertEqual(
+            HoverPopoverController.overviewOrigin(
+                cardSize: card, anchorFrame: NSRect(x: 600, y: 40, width: 180, height: 60),
+                format: .horizontal, screenFrame: screen),
+            NSPoint(x: 570, y: 106),
+            "horizontal pill on lower half anchors overview centered above"
+        )
     }
 
     // Fix 1 & Fix 5: AppFocuser argument validation, "--" separator, and no cold app launch

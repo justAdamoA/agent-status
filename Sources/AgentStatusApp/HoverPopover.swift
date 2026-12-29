@@ -7,10 +7,15 @@ import SwiftUI
 /// working card.
 @MainActor
 final class HoverPopoverCoordinator {
+    enum OverviewAnchor: Equatable {
+        case menuBar
+        case pill
+    }
+
     enum VisibleCard: Equatable {
         case light(LightStatus)
         case working
-        case overview
+        case overview(OverviewAnchor)
     }
 
     private(set) var visibleCard: VisibleCard?
@@ -24,19 +29,25 @@ final class HoverPopoverCoordinator {
     private let hideDelay: TimeInterval
     private let workingSwitchDelay: TimeInterval
     private let hasWorkingSessions: () -> Bool
+    private let isUnifiedHover: () -> Bool
     private let onShowLight: (LightStatus, Int) -> Void
     private let onShowWorking: () -> Void
-    private let onShowOverview: () -> Void
+    private let onShowOverview: (OverviewAnchor) -> Void
     private let onHide: () -> Void
     private let scheduleAfter: (TimeInterval, DispatchWorkItem) -> Void
+
+    private var isHoveringPill: Bool {
+        isHoveringHousing || hoveredLight != nil
+    }
 
     init(
         hideDelay: TimeInterval = 0.18,
         workingSwitchDelay: TimeInterval = 0.25,
         hasWorkingSessions: @escaping () -> Bool,
+        isUnifiedHover: @escaping () -> Bool = { false },
         onShowLight: @escaping (LightStatus, Int) -> Void,
         onShowWorking: @escaping () -> Void,
-        onShowOverview: @escaping () -> Void = {},
+        onShowOverview: @escaping (OverviewAnchor) -> Void = { _ in },
         onHide: @escaping () -> Void,
         scheduleAfter: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, item in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
@@ -45,6 +56,7 @@ final class HoverPopoverCoordinator {
         self.hideDelay = hideDelay
         self.workingSwitchDelay = workingSwitchDelay
         self.hasWorkingSessions = hasWorkingSessions
+        self.isUnifiedHover = isUnifiedHover
         self.onShowLight = onShowLight
         self.onShowWorking = onShowWorking
         self.onShowOverview = onShowOverview
@@ -53,6 +65,16 @@ final class HoverPopoverCoordinator {
     }
 
     func hoverLight(_ status: LightStatus, index: Int, hovering: Bool) {
+        if isUnifiedHover() {
+            if hovering {
+                hoveredLight = status
+            } else if hoveredLight == status {
+                hoveredLight = nil
+            }
+            syncUnifiedPillHover()
+            return
+        }
+
         if hovering {
             hoveredLight = status
             cancelPendingTimers()
@@ -74,6 +96,11 @@ final class HoverPopoverCoordinator {
 
     func hoverHousing(_ hovering: Bool) {
         isHoveringHousing = hovering
+        if isUnifiedHover() {
+            syncUnifiedPillHover()
+            return
+        }
+
         if hovering {
             if hoveredLight == nil, hasWorkingSessions() {
                 if case .light = visibleCard {
@@ -93,20 +120,32 @@ final class HoverPopoverCoordinator {
         }
     }
 
+    private func syncUnifiedPillHover() {
+        if isHoveringPill {
+            cancelPendingTimers()
+            if visibleCard != .overview(.pill) {
+                visibleCard = .overview(.pill)
+                onShowOverview(.pill)
+            }
+        } else {
+            scheduleHide()
+        }
+    }
+
     func hoverMenuBar(_ hovering: Bool) {
         isHoveringMenuBar = hovering
         if hovering {
             cancelPendingTimers()
-            visibleCard = .overview
-            onShowOverview()
+            visibleCard = .overview(.menuBar)
+            onShowOverview(.menuBar)
         } else {
             scheduleHide()
         }
     }
 
     func overviewDidChange() {
-        guard visibleCard == .overview else { return }
-        onShowOverview()
+        guard case .overview(let anchor) = visibleCard else { return }
+        onShowOverview(anchor)
     }
 
     func hoverCard(_ hovering: Bool) {
@@ -147,7 +186,8 @@ final class HoverPopoverCoordinator {
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hideWorkItem = nil
-            guard !self.isPointerInCard, !self.isHoveringMenuBar else { return }
+            guard !self.isPointerInCard, !self.isHoveringMenuBar, !(self.isUnifiedHover() && self.isHoveringPill)
+            else { return }
             self.dismissImmediately()
         }
         hideWorkItem = item
@@ -281,25 +321,71 @@ final class HoverPopoverController {
         }
     }
 
+    static let maxOverviewHeight: CGFloat = 420
+
+    static func overviewOrigin(
+        cardSize: NSSize,
+        anchorFrame: NSRect,
+        format: WidgetFormat?,
+        screenFrame: NSRect
+    ) -> NSPoint {
+        let gap: CGFloat = 6
+        guard let format else {
+            return NSPoint(
+                x: anchorFrame.midX - cardSize.width / 2.0,
+                y: anchorFrame.minY - cardSize.height - gap
+            )
+        }
+        if format == .horizontal {
+            let placeBelow = anchorFrame.midY > screenFrame.midY
+            return NSPoint(
+                x: anchorFrame.midX - cardSize.width / 2.0,
+                y: placeBelow ? (anchorFrame.minY - cardSize.height - gap) : (anchorFrame.maxY + gap)
+            )
+        }
+        let placeOnLeft = anchorFrame.midX > screenFrame.midX
+        let x = placeOnLeft ? (anchorFrame.minX - cardSize.width - gap) : (anchorFrame.maxX + gap)
+        return NSPoint(x: x, y: anchorFrame.midY - cardSize.height / 2.0)
+    }
+
     func showOverview(
         working: [WorkingSession],
         eventsByStatus: [LightStatus: [StatusEvent]],
         relativeTo anchorFrame: NSRect,
+        format: WidgetFormat? = nil,
         theme: WidgetTheme
     ) {
-        let contentView = OverviewHoverCardView(
-            working: working,
-            eventsByStatus: eventsByStatus,
-            theme: theme,
-            onSelectEvent: { [weak self] in self?.onSelectEvent($0) },
-            onSelectWorkingSession: { [weak self] in self?.onSelectWorkingSession($0) },
-            onDismissWorkingSession: { [weak self] in self?.onDismissWorkingSession($0) },
-            onClearAll: { [weak self] in self?.onClearAll() },
-            onHoverCard: { [weak self] in self?.onHoverCardChanged($0) }
-        )
+        func makeCard(maxBodyHeight: CGFloat?) -> OverviewHoverCardView {
+            OverviewHoverCardView(
+                working: working,
+                eventsByStatus: eventsByStatus,
+                theme: theme,
+                maxBodyHeight: maxBodyHeight,
+                onSelectEvent: { [weak self] in self?.onSelectEvent($0) },
+                onSelectWorkingSession: { [weak self] in self?.onSelectWorkingSession($0) },
+                onDismissWorkingSession: { [weak self] in self?.onDismissWorkingSession($0) },
+                onClearAll: { [weak self] in self?.onClearAll() },
+                onHoverCard: { [weak self] in self?.onHoverCardChanged($0) }
+            )
+        }
 
-        present(contentView, minSize: NSSize(width: 220, height: 40), near: anchorFrame) { width, height, _ in
-            NSPoint(x: anchorFrame.midX - width / 2.0, y: anchorFrame.minY - height - 6)
+        // Measure unconstrained first so short cards skip ScrollView completely and size cleanly.
+        let natural = makeCard(maxBodyHeight: nil)
+        let probe = NSHostingController(rootView: natural)
+        probe.view.layoutSubtreeIfNeeded()
+        let contentView =
+            probe.view.fittingSize.height > Self.maxOverviewHeight
+            ? makeCard(maxBodyHeight: Self.maxOverviewHeight - 56)
+            : natural
+
+        present(contentView, minSize: NSSize(width: 220, height: 40), near: anchorFrame) {
+            width, height, screenFrame in
+            Self.overviewOrigin(
+                cardSize: NSSize(width: width, height: height),
+                anchorFrame: anchorFrame,
+                format: format,
+                screenFrame: screenFrame
+            )
         }
     }
 
@@ -603,6 +689,7 @@ struct OverviewHoverCardView: View {
     let working: [WorkingSession]
     let eventsByStatus: [LightStatus: [StatusEvent]]
     let theme: WidgetTheme
+    var maxBodyHeight: CGFloat? = nil
     let onSelectEvent: (StatusEvent) -> Void
     let onSelectWorkingSession: (WorkingSession) -> Void
     let onDismissWorkingSession: (WorkingSession) -> Void
@@ -642,17 +729,15 @@ struct OverviewHoverCardView: View {
                         .foregroundStyle(mutedText)
                 }
             } else {
-                if !working.isEmpty {
-                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                        workingSection(now: context.date)
+                if let maxBodyHeight {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            overviewSections
+                        }
                     }
-                }
-
-                ForEach(Array(activeSections.enumerated()), id: \.element.0.id) { index, section in
-                    if index > 0 || !working.isEmpty {
-                        Divider().background(dividerColor)
-                    }
-                    statusSection(status: section.0, events: section.1)
+                    .frame(height: maxBodyHeight)
+                } else {
+                    overviewSections
                 }
 
                 Divider().background(dividerColor)
@@ -676,6 +761,22 @@ struct OverviewHoverCardView: View {
         .frame(minWidth: 220, maxWidth: 300, alignment: .leading)
         .hoverCardChrome(isLight: isLight)
         .onHover { onHoverCard($0) }
+    }
+
+    @ViewBuilder
+    private var overviewSections: some View {
+        if !working.isEmpty {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                workingSection(now: context.date)
+            }
+        }
+
+        ForEach(Array(activeSections.enumerated()), id: \.element.0.id) { index, section in
+            if index > 0 || !working.isEmpty {
+                Divider().background(dividerColor)
+            }
+            statusSection(status: section.0, events: section.1)
+        }
     }
 
     private func workingSection(now: Date) -> some View {

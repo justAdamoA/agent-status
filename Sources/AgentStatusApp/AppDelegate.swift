@@ -30,6 +30,7 @@ private protocol MenuChoice: CaseIterable, Equatable {
 
 extension WidgetFormat: MenuChoice {}
 extension MenuBarStyle: MenuChoice {}
+extension HoverStyle: MenuChoice {}
 extension PillSize: MenuChoice {}
 extension WidgetTheme: MenuChoice {}
 extension BorderStyle: MenuChoice {}
@@ -128,6 +129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self else { return false }
                 return !self.store.sortedWorkingSessions.isEmpty
             },
+            isUnifiedHover: { [weak self] in
+                self?.store.hoverStyle == .unified
+            },
             onShowLight: { [weak self] status, index in
                 guard let self else { return }
                 self.hoverController.show(
@@ -148,17 +152,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     theme: self.store.widgetTheme
                 )
             },
-            onShowOverview: { [weak self] in
-                guard let self,
-                    let anchorFrame = self.menuBarHoverMonitor?.lastAnchorFrame
-                        ?? self.statusItem?.button?.window?.frame
-                else { return }
-                self.hoverController.showOverview(
-                    working: self.store.sortedWorkingSessions,
-                    eventsByStatus: self.store.eventsByStatus,
-                    relativeTo: anchorFrame,
-                    theme: self.store.widgetTheme
-                )
+            onShowOverview: { [weak self] anchor in
+                guard let self else { return }
+                switch anchor {
+                case .menuBar:
+                    guard
+                        let anchorFrame = self.menuBarHoverMonitor?.lastAnchorFrame
+                            ?? self.statusItem?.button?.window?.frame
+                    else { return }
+                    self.hoverController.showOverview(
+                        working: self.store.sortedWorkingSessions,
+                        eventsByStatus: self.store.eventsByStatus,
+                        relativeTo: anchorFrame,
+                        theme: self.store.widgetTheme
+                    )
+                case .pill:
+                    self.hoverController.showOverview(
+                        working: self.store.sortedWorkingSessions,
+                        eventsByStatus: self.store.eventsByStatus,
+                        relativeTo: self.pillController.panel.frame,
+                        format: self.store.widgetFormat,
+                        theme: self.store.widgetTheme
+                    )
+                }
             },
             onHide: { [weak self] in
                 self?.hoverController.hide()
@@ -575,6 +591,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addChoiceSubmenu(to: menu, "Menu Bar", current: store.menuBarStyle) { [weak self] in
             self?.store.menuBarStyle = $0
         }
+        addChoiceSubmenu(to: menu, "Hover", current: store.hoverStyle) { [weak self] in
+            self?.store.hoverStyle = $0
+        }
         addChoiceSubmenu(to: menu, "Format", current: store.widgetFormat) { [weak self] in
             self?.setWidgetFormat($0)
         }
@@ -794,10 +813,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if store.passiveWatcherEnabled {
             sessionWatcher?.start()
         } else {
-            menuBarHoverMonitor?.stop()
-            menuBarHoverMonitor = nil
-            menuBarAnimationTimer?.invalidate()
-            menuBarAnimationTimer = nil
             sessionWatcher?.stop()
         }
     }

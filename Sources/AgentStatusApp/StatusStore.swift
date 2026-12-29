@@ -37,6 +37,7 @@ final class StatusStore: ObservableObject {
         case hotkeysEnabled = "AgentStatus.HotkeysEnabled"
         case hotkeyOrder = "AgentStatus.HotkeyOrder"
         case menuBarStyle = "AgentStatus.MenuBarStyle"
+        case hoverStyle = "AgentStatus.HoverStyle"
         case floatingWidgetVisible = "AgentStatus.FloatingWidgetVisible"
     }
 
@@ -76,6 +77,7 @@ final class StatusStore: ObservableObject {
     @Published var hotkeysEnabled: Bool { didSet { save(hotkeysEnabled, .hotkeysEnabled) } }
     @Published var hotkeyOrder: HotkeyOrder { didSet { save(hotkeyOrder.rawValue, .hotkeyOrder) } }
     @Published var menuBarStyle: MenuBarStyle { didSet { save(menuBarStyle.rawValue, .menuBarStyle) } }
+    @Published var hoverStyle: HoverStyle { didSet { save(hoverStyle.rawValue, .hoverStyle) } }
     @Published var isFloatingWidgetVisible: Bool { didSet { save(isFloatingWidgetVisible, .floatingWidgetVisible) } }
 
     @Published private(set) var eventsByStatus: [LightStatus: [StatusEvent]] = [
@@ -121,6 +123,7 @@ final class StatusStore: ObservableObject {
         hotkeysEnabled = Self.load(defaults, .hotkeysEnabled, true)
         hotkeyOrder = Self.load(defaults, .hotkeyOrder, .latestFirst)
         menuBarStyle = Self.load(defaults, .menuBarStyle, .compact)
+        hoverStyle = Self.load(defaults, .hoverStyle, .unified)
         isFloatingWidgetVisible = Self.load(defaults, .floatingWidgetVisible, true)
 
         // Periodically expire stale working sessions (e.g. if an agent process crashed or was killed)

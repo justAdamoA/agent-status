@@ -7,6 +7,7 @@ All visual and audio preferences are available from the same menu, opened from e
 | Setting | Options | Default | Notes |
 | --- | --- | --- | --- |
 | **Menu Bar** | `Compact`, `Expanded` | `Compact` | `Compact` shows the 2×2 icon; `Expanded` replaces it with 4 fixed-width SF Symbol counters (`✓`, `✕`, `?`, `✋`) mirrored across all displays. Hover for a unified overview of all active & working sessions, left-click an active counter to focus its latest session, or right-click (or left-click a `0` counter) for the menu |
+| **Hover** | `Unified`, `Per Light` | `Unified` | `Unified` shows one combined overview card (Working + active lights + `Clear All`) beside the floating widget; `Per Light` shows individual cards per LED and a separate Working card on the housing |
 | **Format** | `Vertical Pill`, `Horizontal Pill`, `2×2 Grid`, `4-Point Star` | `Vertical Pill` | Resizes in place; hover card adapts to the chosen layout |
 | **Size** | `Compact`, `Medium`, `Large` | `Medium` | Scales LEDs, housing, grip dots, and count badges |
 | **Theme** | `Dark`, `Light`, `System` | `Dark` | Switches floating widget and hover card appearance (`System` follows macOS Appearance) |

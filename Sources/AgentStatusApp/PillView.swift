@@ -37,6 +37,20 @@ enum MenuBarStyle: String, CaseIterable, Identifiable {
     }
 }
 
+enum HoverStyle: String, CaseIterable, Identifiable {
+    case unified
+    case perLight
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .unified: return "Unified"
+        case .perLight: return "Per Light"
+        }
+    }
+}
+
 enum QuietModeDuration: Int, CaseIterable, Identifiable {
     case fifteenMinutes = 900
     case thirtyMinutes = 1800
