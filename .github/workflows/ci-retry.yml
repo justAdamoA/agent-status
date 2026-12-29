@@ -33,19 +33,25 @@ jobs:
           should_retry="$(python3 -c '
           import json, sys
           jobs = [j for page in sys.stdin.read().splitlines() if page.strip() for j in json.loads(page)]
-          failed = [j for j in jobs if j.get("conclusion") == "failure"]
-          if not failed:
-              print("no: no failed jobs")
-              sys.exit(0)
+          for j in jobs:
+              print("job=%s conclusion=%s steps=%d" % (j.get("name"), j.get("conclusion"), len(j.get("steps") or [])), file=sys.stderr)
           real_failures = [
               j["name"]
-              for j in failed
+              for j in jobs
               if any(s.get("conclusion") == "failure" for s in (j.get("steps") or []))
           ]
           if real_failures:
               print("no: real step failures in " + ", ".join(real_failures))
+              sys.exit(0)
+          unacquired = [
+              j["name"]
+              for j in jobs
+              if j.get("conclusion") in ("failure", "cancelled", "timed_out")
+          ]
+          if not unacquired:
+              print("no: no failed or cancelled jobs")
           else:
-              print("yes: " + ", ".join(j["name"] for j in failed))
+              print("yes: " + ", ".join(unacquired))
           ' <<< "$jobs_json")"
 
           echo "Decision: ${should_retry}"
