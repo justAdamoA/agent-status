@@ -654,6 +654,30 @@ do {
             updatedAt: now),
         "claude passive failed on max_tokens"
     )
+
+    // Local slash command (/model) in a fresh session -> nil (must not trigger Working)
+    let localCmdLines = """
+        {"type":"user","isMeta":true,"sessionId":"claude-1","cwd":"/Users/me/projects/demo-app","message":{"role":"user","content":"<local-command-caveat>The command below was run directly in Claude Code.</local-command-caveat>"}}
+        {"type":"user","sessionId":"claude-1","cwd":"/Users/me/projects/demo-app","message":{"role":"user","content":"<command-name>/model</command-name>\\n<command-message>model</command-message>"}}
+        {"type":"user","sessionId":"claude-1","cwd":"/Users/me/projects/demo-app","message":{"role":"user","content":"<local-command-stdout>Set model to Sonnet 5.5</local-command-stdout>"}}
+        """
+    try! localCmdLines.write(to: tmp, atomically: true, encoding: .utf8)
+    assertEqual(
+        SessionFileParser.parseClaudeSession(fileURL: tmp, modifiedAt: now),
+        nil,
+        "claude passive ignores local slash commands like /model"
+    )
+
+    // Local slash command after a finished turn keeps the finished state instead of flipping to Working
+    let doneThenLocalCmd = doneLines + "\n" + localCmdLines
+    try! doneThenLocalCmd.write(to: tmp, atomically: true, encoding: .utf8)
+    assertEqual(
+        SessionFileParser.parseClaudeSession(fileURL: tmp, modifiedAt: now),
+        .finished(
+            status: .done, agent: "claude", project: "demo-app", sessionId: "claude-1", detail: "All tests pass now.",
+            updatedAt: now),
+        "claude passive ignores local slash command after finished turn"
+    )
 }
 
 // 17. Codex rollout regressions: large header, real boundaries, failure, and partial records

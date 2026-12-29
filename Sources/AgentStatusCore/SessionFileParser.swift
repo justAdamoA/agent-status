@@ -51,8 +51,13 @@ public enum SessionFileParser {
             }
 
             switch (obj["type"] as? String)?.lowercased() ?? "" {
-            case "progress", "user":
-                // Progress, a user prompt or a tool_result means Claude is actively processing
+            case "progress":
+                detected = (nil, nil)
+
+            case "user":
+                // Local slash commands (/model, /cost, /status...) and meta caveats are logged as
+                // `type: "user"` without triggering a model turn, so they must not light Working.
+                if isLocalOrMetaClaudeUserRecord(obj) { continue }
                 detected = (nil, nil)
 
             case "assistant":
@@ -86,6 +91,22 @@ public enum SessionFileParser {
     }
 
     // MARK: - Helpers
+
+    private static let localCommandPrefixes = [
+        "<local-command-caveat>",
+        "<local-command-stdout>",
+        "<local-command-stderr>",
+        "<command-name>",
+    ]
+
+    private static func isLocalOrMetaClaudeUserRecord(_ obj: [String: Any]) -> Bool {
+        if (obj["isMeta"] as? Bool) == true { return true }
+        guard
+            let message = obj["message"] as? [String: Any],
+            let content = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { return false }
+        return localCommandPrefixes.contains { content.hasPrefix($0) }
+    }
 
     private static func fallbackProjectFromClaudePath(_ fileURL: URL) -> String {
         let dirName = fileURL.deletingLastPathComponent().lastPathComponent
