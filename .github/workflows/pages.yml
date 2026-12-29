@@ -38,7 +38,7 @@ jobs:
           rm -rf _site/assets
           mkdir -p _site/assets/logos
           cp install.sh _site/install.sh
-          cp assets/banner.jpg assets/demo.gif assets/floating-pill.png assets/menubar-menu.png _site/assets/
+          cp assets/banner.jpg assets/demo.gif assets/floating-pill.png assets/menubar-expanded.png assets/widget-shapes.png assets/menubar-menu.png _site/assets/
           cp assets/logos/*.svg _site/assets/logos/
           touch _site/.nojekyll
 
