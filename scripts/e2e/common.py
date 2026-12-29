@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Shared helpers for AgentStatus local-mock E2E test suites."""
 
+import contextlib
 import fcntl
 import json
 import os
@@ -248,6 +249,19 @@ class PtySession:
         assert self._master_fd is not None
         raw = data.encode("utf-8") if isinstance(data, str) else data
         os.write(self._master_fd, raw)
+
+    @contextlib.contextmanager
+    def buffered_input(self):
+        """Queue terminal input while the child is paused to exercise delayed TUI reads."""
+        assert self._proc is not None
+        self._proc.send_signal(signal.SIGSTOP)
+        try:
+            _, status = os.waitpid(self._proc.pid, os.WUNTRACED)
+            if not os.WIFSTOPPED(status):
+                raise RuntimeError("PTY process exited before input could be buffered")
+            yield
+        finally:
+            self._proc.send_signal(signal.SIGCONT)
 
     def wait_for_output(self, substring: str, timeout: float = 15.0, since: int = 0) -> bool:
         deadline = time.monotonic() + timeout

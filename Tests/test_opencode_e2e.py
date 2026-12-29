@@ -125,7 +125,7 @@ class RunnerTests(unittest.TestCase):
             with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
                 workspace = Path(tmp)
                 ctx = suite.Ctx("opencode", workspace, {}, None, None, "http://127.0.0.1:4096")
-                with patch.object(ctx, "api", return_value={"data": {"id": "ses_created"}}) as api, \
+                with patch.object(ctx, "api", side_effect=[{"data": {"id": "ses_created"}}, {"output": True}, None]) as api, \
                      patch.object(suite, "PtySession") as pty:
                     timeline = MagicMock()
                     timeline.attach_mock(api, "api")
@@ -144,9 +144,10 @@ class RunnerTests(unittest.TestCase):
                         "--session", session, str(workspace)])
                     timeline.assert_has_calls([
                         call.pty().__enter__().wait_for_output("E2E"),
+                        call.api("post", "/api/rpc/agent-status/bound", {"input": {"sessionID": session}}),
                         call.api("post", f"/api/session/{session}/prompt", {"text": "Ask color"}),
                     ])
-                    self.assertEqual(api.call_count, 2)
+                    self.assertEqual(api.call_count, 3)
                     terminal.send.assert_not_called()
                     self.assertEqual(ctx.stdout, "TUI output")
 
@@ -163,11 +164,34 @@ time.sleep(10)
 """)
             binary.chmod(0o755)
             ctx = suite.Ctx(str(binary), path, dict(os.environ), None, None, "http://127.0.0.1:4096")
-            with patch.object(ctx, "api", return_value={"data": {"id": "ses_created"}}) as api:
+            with patch.object(ctx, "api", side_effect=[{"data": {"id": "ses_created"}}, {"output": True}, None]) as api:
                 with ctx.tui("Ask color") as pty:
                     self.assertIn("E2E", pty.output)
-                    self.assertEqual(api.call_count, 2)
+                    self.assertEqual(api.call_count, 3)
                     self.assertEqual(api.call_args, call("post", "/api/session/ses_created/prompt", {"text": "Ask color"}))
+
+    def test_terminal_binding_retries_registration_errors_and_unbound_sessions(self):
+        ctx = suite.Ctx("opencode", Path("/workspace"), {}, None, None, "http://127.0.0.1:4096")
+        with patch.object(ctx, "api", side_effect=[AssertionError("RPC HTTP 400"), {"output": False}, {"output": True}]) as api, \
+             patch.object(suite.time, "sleep"):
+            ctx.wait_bound("ses_created")
+        self.assertEqual(api.call_count, 3)
+        api.assert_called_with("post", "/api/rpc/agent-status/bound", {"input": {"sessionID": "ses_created"}})
+
+    def test_tui_binding_timeout_preserves_output_without_submitting(self):
+        ctx = suite.Ctx("opencode", Path("/workspace"), {}, None, None, "http://127.0.0.1:4096")
+        with patch.object(ctx, "api", side_effect=[{"data": {"id": "ses_created"}}, {"output": False}]) as api, \
+             patch.object(suite, "PtySession") as pty, \
+             patch.object(suite.time, "monotonic", side_effect=[0, 0, 11]), patch.object(suite.time, "sleep"):
+            terminal = pty.return_value.__enter__.return_value
+            terminal.output = "model ready but focus not bound"
+            terminal.wait_for_output.return_value = True
+            with self.assertRaisesRegex(AssertionError, "TUI never bound its terminal focus"):
+                with ctx.tui("Ask color"):
+                    self.fail("prompt submitted before focus binding")
+            self.assertEqual(api.call_count, 2)
+            self.assertEqual(ctx.stdout, terminal.output)
+            pty.return_value.__exit__.assert_called_once()
 
     def test_tui_readiness_failure_preserves_output_without_submitting(self):
         ctx = suite.Ctx("opencode", Path("/workspace"), {}, None, None, "http://127.0.0.1:4096")

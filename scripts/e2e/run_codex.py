@@ -317,9 +317,9 @@ class Ctx:
 
 
 def send_prompt(pty: PtySession, text: str) -> None:
-    pty.send(text)
-    time.sleep(0.15)
-    pty.send("\r")
+    # A busy TUI can read text and Enter together, treating Enter as a pasted newline.
+    # Explicit paste boundaries keep submission separate even when all input is buffered.
+    pty.send(f"\x1b[200~{text}\x1b[201~\r")
 
 
 def scenario_non_interactive_ignored(ctx: Ctx) -> str:
@@ -476,7 +476,9 @@ def scenario_interrupt_during_tool(ctx: Ctx) -> str:
         }),
     ])
     with ctx.session() as pty:
-        send_prompt(pty, "Run a command that stays active for a few seconds")
+        # Reproduce a busy CI terminal reading the prompt and Enter in one batch.
+        with pty.buffered_input():
+            send_prompt(pty, "Run a command that stays active for a few seconds")
         ctx.server.wait_for(lambda: (ctx.workspace / "tool-started").exists())
         assert len(ctx.tool_events("Bash", "PreToolUse")) == 1, "missing running tool hook"
         assert not ctx.tool_events("Bash", "PostToolUse"), "tool already finished before Esc"
@@ -556,7 +558,8 @@ def scenario_session_end_exit(ctx: Ctx) -> str:
     with ctx.session() as pty:
         send_prompt(pty, "Finish before exiting")
         ctx.finish("done", "Ready to exit.")
-        send_prompt(pty, "\x15/exit")
+        pty.send("\x15")
+        send_prompt(pty, "/exit")
         ctx.exit_code = pty.wait_exit(timeout=10)
         assert ctx.exit_code == 0, f"/exit returned {ctx.exit_code}"
         ctx.server.wait_for(lambda: ctx.has_event("SessionEnd"))
@@ -812,7 +815,8 @@ sys.exit(result.returncode)
                        and not record["payload"].get("error")
                        for path in ctx.codex_home.glob("sessions/**/*.jsonl") for record in rollout_records(path))
         ctx.server.wait_for(completed)
-        send_prompt(pty, "\x15/exit")
+        pty.send("\x15")
+        send_prompt(pty, "/exit")
         ctx.exit_code = pty.wait_exit(timeout=10)
         assert ctx.exit_code == 0, f"Codex failed with a missing status socket: {ctx.exit_code}"
         assert len(ctx.server.events) == baseline, "disconnected hooks sent IPC to a different socket"

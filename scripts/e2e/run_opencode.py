@@ -161,8 +161,21 @@ class Ctx:
         require(proc.returncode == 0, f"API {method} {path}: {proc.stderr or proc.stdout}")
         return json.loads(proc.stdout) if proc.stdout.strip() else None
 
+    def wait_bound(self, session_id: str) -> None:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                result = self.api("post", "/api/rpc/agent-status/bound", {"input": {"sessionID": session_id}})
+                if isinstance(result, dict) and result.get("output") is True:
+                    return
+            except AssertionError:
+                pass  # Plugin RPC registration can lag behind the TUI's first rendered frame.
+            time.sleep(0.1)
+        raise AssertionError("TUI never bound its terminal focus")
+
     @contextlib.contextmanager
-    def tui(self, prompt: str, *, focus: dict[str, str] | None = None, session_id: str | None = None) -> Iterator[PtySession]:
+    def tui(self, prompt: str, *, focus: dict[str, str] | None = None, session_id: str | None = None,
+            wait_focus: bool = True) -> Iterator[PtySession]:
         # TUI startup sometimes selects an unavailable built-in model; pin the session before submitting a prompt.
         provider, model_id = MODEL.split("/", 1)
         model = {"providerID": provider, "id": model_id}
@@ -179,6 +192,8 @@ class Ctx:
                 # -p can leave an unsubmitted draft on slow startup; submit through the API after the TUI mounts.
                 # Match one word of "E2E mock": the renderer can put cursor-position escapes between words.
                 require(pty.wait_for_output("E2E"), "TUI never displayed the mock model")
+                if wait_focus:
+                    self.wait_bound(session_id)
                 if prompt:
                     self.api("post", f"/api/session/{session_id}/prompt", {"text": prompt})
                 yield pty
@@ -349,6 +364,32 @@ def scenario_working_heartbeat(ctx: Ctx) -> str:
     return "60-second Working heartbeat keeps identity/focus; Esc clears it"
 
 
+def scenario_late_focus_bind(ctx: Ctx) -> str:
+    # Delay only this isolated TUI's RPC until its first unbound Working event arrives.
+    tui = Path(ctx.env["XDG_CONFIG_HOME"]) / "opencode/plugins/agent-status/tui.ts"
+    source = tui.read_text()
+    call = "await context.client.rpc(AgentStatusRpc).bind({ sessionID, env }, { location });"
+    require(source.count(call) == 1, "TUI focus fault-injection point changed")
+    tui.write_text(source.replace(call,
+        'while (!(await import("node:fs")).existsSync(join(homedir(), "focus-ready"))) '
+        'await new Promise((resolve) => setTimeout(resolve, 50));\n' + call))
+    ctx.mock.set_responses([slow_text_response("Late focus fixed.", hold_seconds=6.0)])
+    with ctx.tui("Keep working while the terminal binds", wait_focus=False):
+        require(ctx.recorder.wait_for(lambda ev: has_action(ev, "working_start"), 10), "no initial Working")
+        first = reqs(ctx.recorder.events)[0]
+        require(first.get("focus") == {}, f"terminal bound before fault injection: {first}")
+        (Path(ctx.env["HOME"]) / "focus-ready").touch()
+        require(ctx.recorder.wait_for(lambda ev: sum(r.get("action") == "working_start" for r in reqs(ev)) >= 2, 10),
+            "late binding did not refresh Working immediately")
+        starts = [event for event in ctx.recorder.events if event["request"].get("action") == "working_start"]
+        require(starts[1]["ts"] - starts[0]["ts"] < 10, "focus waited for the 60-second heartbeat")
+        require(starts[1]["request"].get("focus") == EXPECTED_FOCUS, "refreshed Working has no terminal focus")
+        ctx.wait_status("done")
+        assert_final(ctx.recorder.events, "done", "Late focus fixed.")
+        assert_focus(ctx.recorder.events[1:], EXPECTED_FOCUS)
+    return "late TUI binding immediately refreshes Working with focus, then exactly one Done"
+
+
 def scenario_session_end_exit(ctx: Ctx) -> str:
     ctx.mock.set_responses([text_response("Ready to exit.")])
     with ctx.tui("Say ready") as pty:
@@ -382,6 +423,48 @@ def scenario_subagent_no_early_done(ctx: Ctx) -> str:
         require(sum(r.get("action") == "set" for r in reqs(ctx.recorder.events)) == 1, "early/child completion light")
         assert_focus(ctx.recorder.events, EXPECTED_FOCUS)
     return "real subagent: root stays Working, then exactly one Done with root focus"
+
+
+def scenario_subagent_background(ctx: Ctx, *, persistent: bool = False) -> str:
+    marker = "E2E_CHILD_BACKGROUND_REQUEST"
+    tool = tool_call_response("shell", {"command": "sleep 30", "background": True, "persistent": persistent})
+    tool.prompt_contains = marker
+    responses = [
+        tool_call_response("subagent", {"agent": "general", "description": "Background child",
+            "prompt": marker + ": start a background command and finish"}),
+        tool,
+        OpenAIResponse(text="Child initial reply.", hold_seconds=2.0, prompt_contains=marker),
+    ]
+    if not persistent:
+        responses.append(OpenAIResponse(text="Child background settled.", prompt_contains=marker))
+    ctx.mock.set_responses(responses + [text_response("Waiting for child background work."), text_response("Main background finished.")])
+    with ctx.tui("Start a child with background work"):
+        require(ctx.mock.wait_served(4, 20), f"initial turns incomplete: {ctx.mock.served}")
+        time.sleep(4.5)
+        root = assert_identity(ctx.recorder.events).removeprefix("opencode:")
+        children = ctx.api("get", f"/api/session?parentID={root}")["data"]
+        require(len(children) == 1, f"expected one child: {children}")
+        shells = ctx.api("get", "/api/shell")["data"]
+        running = [shell for shell in shells if shell.get("command") == "sleep 30" and shell.get("status") == "running"
+            and shell.get("metadata", {}).get("sessionID") == children[0]["id"]]
+        require(len(running) == 1, f"expected a live child background shell: {shells}")
+        try:
+            if not persistent:
+                require(not has_status(ctx.recorder.events, "done"), "premature Done while the child background shell runs")
+            require(ctx.recorder.wait_for(lambda ev: any(r.get("detail") == "Main background finished." for r in reqs(ev)),
+                10 if persistent else 45), f"no final parent reply; served={ctx.mock.served}")
+            assert_final(ctx.recorder.events, "done", "Main background finished.")
+            assert_focus(ctx.recorder.events, EXPECTED_FOCUS)
+        finally:
+            if persistent:
+                # This scenario owns the synthetic sleep process; do not leave a persistent server behind.
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(running[0]["pid"], signal.SIGTERM)
+    return "persistent child shell does not hold Done" if persistent else "child background work finishes before exactly one root Done"
+
+
+def scenario_subagent_persistent(ctx: Ctx) -> str:
+    return scenario_subagent_background(ctx, persistent=True)
 
 
 def scenario_concurrent_sessions(ctx: Ctx) -> str:
@@ -422,6 +505,20 @@ def scenario_reload_rebind(ctx: Ctx) -> str:
     return "same TUI/session regains full terminal focus after server plugin reload"
 
 
+def scenario_reload_during_approval(ctx: Ctx) -> str:
+    ctx.mock.set_responses([tool_call_response("shell", {"command": "echo reload-test"}), text_response("Reload resumed.")])
+    with ctx.tui("Run a command, then finish"):
+        ctx.wait_status("approval")
+        session_id = assert_identity(ctx.recorder.events)
+        ctx.api("post", "/api/location/reload", {})
+        ctx.wait_status("done", 20)
+        require(assert_final(ctx.recorder.events, "done", "Reload resumed.") == session_id, "reload changed session")
+        final = reqs(ctx.recorder.events)[-1]
+        require(final.get("focus") == EXPECTED_FOCUS, f"lost terminal focus during active reload: {final}")
+        assert_focus(ctx.recorder.events, EXPECTED_FOCUS)
+    return "reload cancels approval and resumes an instant reply with one Done and full terminal focus"
+
+
 def scenario_fail_open(ctx: Ctx) -> str:
     ctx.mock.set_responses([text_response("Fail-open reply.")])
     proc = ctx.run("Say fail-open")
@@ -438,8 +535,11 @@ SCENARIOS: list[tuple[str, Callable[[Ctx], str]]] = [
     ("interrupt_during_tool", scenario_interrupt_during_tool), ("permission_denied", scenario_permission_denied),
     ("sandboxed_command_no_approval", scenario_sandboxed_command_no_approval),
     ("retry_then_done", scenario_retry_then_done), ("working_heartbeat", scenario_working_heartbeat),
+    ("late_focus_bind", scenario_late_focus_bind),
     ("session_end_exit", scenario_session_end_exit), ("subagent_no_early_done", scenario_subagent_no_early_done),
+    ("subagent_background", scenario_subagent_background), ("subagent_persistent", scenario_subagent_persistent),
     ("concurrent_sessions", scenario_concurrent_sessions), ("reload_rebind", scenario_reload_rebind),
+    ("reload_during_approval", scenario_reload_during_approval),
     ("missing_app_fail_open", scenario_fail_open), ("missing_cli_fail_open", scenario_fail_open),
 ]
 

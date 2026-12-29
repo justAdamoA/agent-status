@@ -9,7 +9,7 @@ const eventTypes = [
   "session.created", "session.execution.started", "session.step.started", "session.retry.scheduled",
   "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
   "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled",
-  "session.deleted", "session.archived", "session.moved",
+  "session.deleted", "session.archived", "session.moved", "experimental.job.updated",
 ] as const;
 
 type Location = { directory: string; workspaceID?: string };
@@ -40,6 +40,7 @@ type State = {
   delivery?: Promise<void>;
   lastCommand?: string;
   lastWorkingAt: number;
+  lastWorkingFocus?: string;
   held?: boolean;
   holdTimer?: ReturnType<typeof setTimeout>;
 };
@@ -74,10 +75,16 @@ export default Plugin.define({
     // Subagent links. shortcut: one parentOf entry per subagent session until it is deleted, fine for one plugin lifetime.
     const parentOf = new Map<string, string>();
     const liveChildren = new Map<string, Set<string>>();
+    const subagentJobs = new Map<string, { parent: string; child: string }>();
     const cli = process.env.AGENT_STATUS_CLI || join(homedir(), ".local", "bin", "agent-status");
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     // Terminal env reported by the TUI per session; the server itself has none (see send).
     const terminals = new Map<string, Record<string, string>>();
+    // TUI RPC can arrive after an instant resumed reply; carry only active bindings across a short reload window.
+    const host = globalThis as typeof globalThis & {
+      __agentStatusReloadFocus?: Map<string, { env: Record<string, string>; expires: number }>;
+    };
+    const reloadFocus = host.__agentStatusReloadFocus ??= new Map();
     let registration: { dispose(): Promise<void> } | undefined;
 
     function matches(location: Location): boolean {
@@ -101,13 +108,21 @@ export default Plugin.define({
     }
 
     function send(state: State, args: string[]): Promise<boolean> {
+      const root = rootOf(state.id);
+      const saved = reloadFocus.get(root);
+      if (!terminals.has(root) && saved) {
+        reloadFocus.delete(root);
+        if (saved.expires > Date.now()) terminals.set(root, saved.env);
+      }
       const env = { ...process.env, PWD: state.directory };
       // A shared OpenCode server does not identify the terminal belonging to this session; only a TUI-reported one is used.
       for (const key of terminalKeys) delete env[key];
-      Object.assign(env, terminals.get(rootOf(state.id)));
+      const focus = terminals.get(root);
+      Object.assign(env, focus);
       return new Promise((resolve) => {
         try {
           execFile(cli, args, { env, cwd: args[0] === "clear" ? homedir() : state.directory, timeout: 1500, maxBuffer: 16_384 }, (error) => {
+            if (!error && args[0] === "working") state.lastWorkingFocus = JSON.stringify(focus);
             resolve(!error);
           });
         } catch {
@@ -186,7 +201,8 @@ export default Plugin.define({
         if (args) {
           const signature = JSON.stringify(args);
           const refresh = args[0] === "working" && Date.now() - state.lastWorkingAt >= 60_000;
-          if (signature !== state.lastCommand || refresh) {
+          const focusChanged = args[0] === "working" && JSON.stringify(terminals.get(rootOf(state.id))) !== state.lastWorkingFocus;
+          if (signature !== state.lastCommand || refresh || focusChanged) {
             if (await send(state, args)) {
               state.lastCommand = signature;
               if (args[0] === "working") state.lastWorkingAt = Date.now();
@@ -216,7 +232,7 @@ export default Plugin.define({
       if (!state?.held || liveChildren.get(parentID)?.size) return;
       clearTimeout(state.holdTimer);
       state.holdTimer = setTimeout(() => {
-        if (!state.held || controller.signal.aborted) return;
+        if (!state.held || liveChildren.get(parentID)?.size || controller.signal.aborted) return;
         state.held = false;
         state.running = false;
         state.outcome = { status: "done", detail: "Turn finished" };
@@ -224,7 +240,7 @@ export default Plugin.define({
         schedule(state);
         syncHeartbeat();
         const parent = parentOf.get(state.id);
-        if (parent) settle(state.id, parent);
+        if (parent && !hasSubagentJob(state.id)) settle(state.id, parent);
       }, 1500);
       state.holdTimer.unref?.();
     }
@@ -233,6 +249,33 @@ export default Plugin.define({
       liveChildren.get(parent)?.delete(id);
       if (!liveChildren.get(parent)?.size) liveChildren.delete(parent);
       release(parent);
+    }
+
+    function hasSubagentJob(id: string): boolean {
+      return [...subagentJobs.values()].some((job) => job.child === id);
+    }
+
+    function trackJob(data: any) {
+      const info = data.info;
+      if (info?.kind !== "subagent" || !nonEmpty(info.id) || !nonEmpty(info.sessionID) || !nonEmpty(info.childSessionID)
+        || info.sessionID === info.childSessionID || !["running", "completed", "error", "cancelled"].includes(info.status)) return;
+      const existing = subagentJobs.get(info.id);
+      if (existing && (existing.parent !== info.sessionID || existing.child !== info.childSessionID)) return;
+      if (info.status === "running") {
+        const parent = info.sessionID;
+        const child = info.childSessionID;
+        subagentJobs.set(info.id, { parent, child });
+        parentOf.set(child, parent);
+        const live = liveChildren.get(parent) ?? new Set<string>();
+        live.add(child);
+        liveChildren.set(parent, live);
+        clearTimeout(states.get(parent)?.holdTimer);
+      } else {
+        const job = existing;
+        if (!job) return;
+        subagentJobs.delete(info.id);
+        if (!hasSubagentJob(job.child) && !liveChildren.get(job.child)?.size) settle(job.child, job.parent);
+      }
     }
 
     function trackChild(type: string, id: string, data: any) {
@@ -249,6 +292,9 @@ export default Plugin.define({
         return;
       }
       if (!["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.deleted", "session.archived", "session.moved"].includes(type)) return;
+      // In OpenCode 2.7, the child execution can finish while its job waits for finite background work.
+      // Persistent shells do not hold that job, so they never delay the parent's completion here.
+      if (type === "session.execution.succeeded" && hasSubagentJob(id)) return;
       // A subagent that launched its own subagent is held until that one returns (see release).
       if (type === "session.execution.succeeded" && liveChildren.get(id)?.size) return;
       if (["session.deleted", "session.archived", "session.moved"].includes(type)) parentOf.delete(id);
@@ -257,6 +303,10 @@ export default Plugin.define({
 
     function handle(event: Event) {
       if (!eventTypes.includes(event?.type as any) || !event.data || (event.location && !matches(event.location))) return;
+      if (event.type === "experimental.job.updated") {
+        trackJob(event.data);
+        return;
+      }
       const data = event.type === "form.created" ? event.data.form : event.data;
       const id = data?.sessionID;
       if (!nonEmpty(id)) return;
@@ -264,7 +314,10 @@ export default Plugin.define({
       if (event.type === "permission.asked" && !nonEmpty(data.action)) return;
       if (event.type === "session.step.started" && !nonEmpty(data.assistantMessageID)) return;
       trackChild(event.type, id, data);
-      if (event.type === "session.deleted") terminals.delete(id);
+      if (event.type === "session.deleted") {
+        terminals.delete(id);
+        reloadFocus.delete(id);
+      }
       if (event.type === "session.created") return;
       const clearing = ["session.execution.interrupted", "session.deleted", "session.archived", "session.moved"].includes(event.type);
       let state = states.get(id);
@@ -294,6 +347,8 @@ export default Plugin.define({
           state.clear = false;
           break;
         case "session.step.started":
+          clearTimeout(state.holdTimer);
+          state.held = false;
           state.running = true;
           state.outcome = undefined;
           state.clear = false;
@@ -354,9 +409,17 @@ export default Plugin.define({
           const value = input?.env?.[key];
           if (typeof value === "string" && value.length <= 256 && !/[\u0000-\u001f]/.test(value)) env[key] = value;
         }
-        if (nonEmpty(input?.sessionID)) terminals.set(input.sessionID, env);
+        if (nonEmpty(input?.sessionID)) {
+          const changed = JSON.stringify(terminals.get(input.sessionID)) !== JSON.stringify(env);
+          terminals.set(input.sessionID, env);
+          // Correct an unbound Working light without resending an attention or completion alert.
+          if (changed) for (const state of states.values()) {
+            if (rootOf(state.id) === input.sessionID && state.running && !state.child && !state.pending.size && !state.outcome && !state.clear) schedule(state);
+          }
+        }
         return {};
       },
+      bound: async (input: any) => nonEmpty(input?.sessionID) && terminals.has(input.sessionID),
     })).then((result) => {
       if (controller.signal.aborted) void result?.dispose().catch(() => {});
       else registration = result;
@@ -377,6 +440,17 @@ export default Plugin.define({
       syncHeartbeat();
       void registration?.dispose().catch(() => {});
       const active = [...states.values()];
+      for (const state of active) {
+        const root = rootOf(state.id);
+        const env = terminals.get(root);
+        if (!env || state.clear || (!state.running && !state.pending.size)) continue;
+        const saved = { env, expires: Date.now() + 5000 };
+        reloadFocus.set(root, saved);
+        const expiry = setTimeout(() => {
+          if (reloadFocus.get(root) === saved) reloadFocus.delete(root);
+        }, 5000);
+        expiry.unref();
+      }
       states.clear();
       for (const state of active) clearTimeout(state.holdTimer);
       await Promise.all(active.map(async (state) => {

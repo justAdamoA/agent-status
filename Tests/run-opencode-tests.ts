@@ -45,7 +45,8 @@ syncBuiltinESMExports();
 const plugin = (await import("../hooks/opencode/agent-status.ts")).default;
 const directory = process.cwd();
 
-async function harness(options: { child?: boolean; get?: () => Promise<any>; context?: () => Promise<any> } = {}) {
+async function harness(options: { child?: boolean; reload?: boolean; get?: () => Promise<any>; context?: () => Promise<any> } = {}) {
+  if (!options.reload) (globalThis as any).__agentStatusReloadFocus?.clear();
   calls.length = 0;
   failDelivery = false;
   delayedDelivery = undefined;
@@ -91,7 +92,8 @@ async function harness(options: { child?: boolean; get?: () => Promise<any>; con
     await emit("session.execution.succeeded", { sessionID });
   }
   await tick();
-  return { emit, finish, cleanup, messages, subscribed, bind: (input: any) => handlers.bind(input), disposed: () => disposed };
+  return { emit, finish, cleanup, messages, subscribed, bind: (input: any) => handlers.bind(input),
+    bound: (sessionID: string) => handlers.bound({ sessionID }), disposed: () => disposed };
 }
 
 function actions() { return calls.map(({ args }) => args.slice(0, args[0] === "clear" ? 1 : 2).join(" ")); }
@@ -332,6 +334,119 @@ test("a subagent that already finished does not hold the parent", async () => {
   await h.cleanup();
 });
 
+test("a running subagent job holds parent Done after the child execution succeeds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = await harness({ get: subagentGet });
+  try {
+    await h.emit("session.execution.started");
+    await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+    await h.emit("session.execution.started", { sessionID: "c1" });
+    const job = { id: "j1", kind: "subagent", sessionID: "s1", childSessionID: "c1", status: "running" };
+    await h.emit("experimental.job.updated", { info: job });
+    await h.finish("Waiting for child background work.");
+    await h.emit("session.execution.succeeded", { sessionID: "c1" });
+    t.mock.timers.tick(30_000);
+    await tick();
+    assert.deepEqual(actions(), ["working start"], "child execution is not job completion");
+    await h.emit("experimental.job.updated", { info: { ...job, status: "completed" } });
+    await h.emit("session.execution.started");
+    await h.finish("Main background finished.");
+    t.mock.timers.tick(2000);
+    await tick();
+    assert.deepEqual(actions(), ["working start", "set done"]);
+    assert.equal(calls.at(-1)?.args.at(-1), "Main background finished.");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("subagent jobs settle by job ID, including failure and cancellation, without a parent wakeup", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = await harness({ get: subagentGet });
+  try {
+    await h.emit("session.execution.started");
+    const job = { kind: "subagent", sessionID: "s1", childSessionID: "c1", status: "running" };
+    await h.emit("experimental.job.updated", { info: { ...job, id: "j1" } });
+    await h.emit("experimental.job.updated", { info: { ...job, id: "j2" } });
+    await h.finish("Waiting.");
+    await h.emit("session.execution.succeeded", { sessionID: "c1" });
+    await h.emit("experimental.job.updated", { info: { ...job, id: "j1", status: "error" } });
+    t.mock.timers.tick(2000);
+    await tick();
+    assert.deepEqual(actions(), ["working start"]);
+    await h.emit("experimental.job.updated", { info: { ...job, id: "j2", status: "cancelled" } });
+    t.mock.timers.tick(2000);
+    await tick();
+    assert.deepEqual(actions(), ["working start", "set done"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("persistent shell jobs and malformed or unrelated job events do not hold parent Done", async () => {
+  const h = await harness();
+  try {
+    await h.emit("session.execution.started");
+    const job = { id: "j1", kind: "subagent", sessionID: "s1", childSessionID: "c1", status: "running" };
+    await h.emit("experimental.job.updated", { info: { ...job, kind: "shell", persistent: true } });
+    await h.emit("experimental.job.updated", { info: { ...job, id: "" } });
+    await h.emit("experimental.job.updated", { info: { ...job, childSessionID: "" } });
+    await h.emit("experimental.job.updated", { info: { ...job, status: "unknown" } });
+    await h.emit("experimental.job.updated", { info: { ...job, childSessionID: "s1" } });
+    await h.emit("experimental.job.updated", { info: job }, { directory: "/other" });
+    await h.finish("All done.");
+    assert.deepEqual(actions(), ["working start", "set done"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("a resumed parent step cancels its grace timer without another execution-start event", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = await harness({ get: subagentGet });
+  try {
+    await h.emit("session.execution.started");
+    await h.emit("session.created", { sessionID: "c1", parentID: "s1" });
+    await h.emit("session.execution.started", { sessionID: "c1" });
+    await h.finish("Waiting.");
+    await h.emit("session.execution.succeeded", { sessionID: "c1" });
+    await h.emit("session.step.started", { sessionID: "s1", assistantMessageID: "m2" });
+    t.mock.timers.tick(2000);
+    await tick();
+    assert.deepEqual(actions(), ["working start"]);
+    await h.finish("Resumed parent finished.");
+    assert.deepEqual(actions(), ["working start", "set done"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("nested subagent grace timers cannot release a still-running outer job", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = await harness({ get: nestedGet });
+  try {
+    await h.emit("session.execution.started");
+    const outer = { id: "j1", kind: "subagent", sessionID: "s1", childSessionID: "c1", status: "running" };
+    const inner = { id: "j2", kind: "subagent", sessionID: "c1", childSessionID: "g1", status: "running" };
+    await h.emit("experimental.job.updated", { info: outer });
+    await h.emit("session.execution.started", { sessionID: "c1" });
+    await h.emit("experimental.job.updated", { info: inner });
+    await h.finish("Child waiting.", "c1");
+    await h.finish("Root waiting.");
+    await h.emit("session.execution.succeeded", { sessionID: "g1" });
+    await h.emit("experimental.job.updated", { info: { ...inner, status: "completed" } });
+    t.mock.timers.tick(4000);
+    await tick();
+    assert.deepEqual(actions(), ["working start"], "outer job still waits for the child's remaining background work");
+    await h.emit("experimental.job.updated", { info: { ...outer, status: "completed" } });
+    await h.emit("session.execution.started");
+    await h.finish("All nested work finished.");
+    assert.deepEqual(actions(), ["working start", "set done"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
 test("question detail uses the question text, not the generic form title (captured payload)", async () => {
   const h = await harness();
   await h.emit("session.execution.started");
@@ -460,6 +575,93 @@ test("a subagent blocker uses the root session's terminal", async () => {
   await h.cleanup();
 });
 
+test("late terminal binding refreshes only its Working session immediately and deduplicates identical binds", async () => {
+  const h = await harness();
+  try {
+    assert.equal(await h.bound("s1"), false);
+    await h.emit("session.execution.started");
+    await h.emit("session.execution.started", { sessionID: "other" });
+    assert.equal(calls[0].options.env.TMUX_PANE, undefined);
+    const count = calls.length;
+    await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%4" } });
+    await tick();
+    assert.equal(await h.bound("s1"), true);
+    assert.equal(await h.bound("other"), false);
+    assert.equal(calls.length, count + 1);
+    assert.equal(calls.at(-1)?.options.env.TMUX_PANE, "%4");
+    assert.ok(calls.at(-1)?.args.includes("opencode:s1"));
+    await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%4" } });
+    await tick();
+    assert.equal(calls.length, count + 1, "identical rebind never refreshes or rings again");
+    await h.emit("session.deleted");
+    assert.equal(await h.bound("s1"), false);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("a binding received during Working delivery refreshes after the unbound command completes", async () => {
+  const h = await harness();
+  try {
+    delayedDelivery = () => {};
+    await h.emit("session.execution.started");
+    await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%4" } });
+    const complete = delayedDelivery;
+    delayedDelivery = undefined;
+    complete?.();
+    await tick();
+    assert.deepEqual(actions(), ["working start", "working start"]);
+    assert.equal(calls[0].options.env.TMUX_PANE, undefined);
+    assert.equal(calls[1].options.env.TMUX_PANE, "%4");
+  } finally {
+    delayedDelivery = undefined;
+    await h.cleanup();
+  }
+});
+
+test("late binds never resend pending input or terminal alerts", async () => {
+  const h = await harness();
+  try {
+    await h.emit("session.execution.started");
+    await h.emit("permission.asked", { sessionID: "s1", id: "p1", action: "shell" });
+    const pending = calls.length;
+    await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%4" } });
+    await tick();
+    assert.equal(calls.length, pending, "binding cannot ring Approval twice");
+    await h.emit("permission.replied", { sessionID: "s1", requestID: "p1", reply: "once" });
+    await h.finish();
+    const finished = calls.length;
+    await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%9" } });
+    await tick();
+    assert.equal(calls.length, finished, "binding cannot ring Done twice");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("active terminal focus survives reload before the TUI can rebind, but expires without a reload", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 100_000 });
+  const h = await harness();
+  await h.bind({ sessionID: "s1", env: { TMUX_PANE: "%4" } });
+  await h.emit("session.execution.started");
+  await h.cleanup();
+  const resumed = await harness({ reload: true });
+  await resumed.emit("session.step.started", { sessionID: "s1", assistantMessageID: "m1" });
+  await resumed.finish("Instant resumed reply.");
+  assert.ok(calls.every(({ args, options }) => args[0] === "clear" || options.env.TMUX_PANE === "%4"));
+  await resumed.cleanup();
+
+  const abandoned = await harness();
+  await abandoned.bind({ sessionID: "s1", env: { TMUX_PANE: "%9" } });
+  await abandoned.emit("session.execution.started");
+  await abandoned.cleanup();
+  t.mock.timers.tick(5000);
+  const later = await harness({ reload: true });
+  await later.emit("session.execution.started");
+  assert.equal(calls.at(-1)?.options.env.TMUX_PANE, undefined, "expired bindings never identify a new headless run");
+  await later.cleanup();
+});
+
 test("first heartbeat refreshes even when initial CLI delivery finishes after the timer starts", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 100_000 });
   const h = await harness();
@@ -578,7 +780,7 @@ test("TUI part re-binds when its own session starts a turn, and stops after unmo
   const h = tuiHarness();
   h.mount("s1");
   await tick();
-  assert.deepEqual(h.listeners.map(({ type }) => type), ["session.execution.started"]);
+  assert.deepEqual(h.listeners.map(({ type }) => type), ["session.execution.started", "session.step.started", "plugin.updated"]);
   h.listeners[0].handler({ data: { sessionID: "other" } });
   await tick();
   assert.equal(h.binds.length, 1);
@@ -586,7 +788,34 @@ test("TUI part re-binds when its own session starts a turn, and stops after unmo
   await tick();
   assert.equal(h.binds.length, 2);
   h.unmount();
-  assert.equal(h.unsubscribed(), 1);
+  assert.equal(h.unsubscribed(), 3);
+});
+
+test("TUI part re-binds after plugin reload and resumed steps without a new execution", async () => {
+  const h = tuiHarness();
+  h.mount("s1");
+  await tick();
+  const step = h.listeners.find(({ type }) => type === "session.step.started");
+  const reload = h.listeners.find(({ type }) => type === "plugin.updated");
+  assert.ok(step && reload);
+  step.handler({ data: { sessionID: "other" } });
+  await tick();
+  assert.equal(h.binds.length, 1);
+  step.handler({ data: { sessionID: "s1" } });
+  await tick();
+  reload.handler({ data: {} });
+  await tick();
+  assert.equal(h.binds.length, 3);
+  reload.handler({ data: {}, location: { directory: "/other" } });
+  reload.handler({ data: {}, location: { directory, workspaceID: "other" } });
+  await tick();
+  assert.equal(h.binds.length, 3, "unrelated location reloads never rebind");
+  h.unmount();
+  step.handler({ data: { sessionID: "s1" } });
+  reload.handler({ data: {} });
+  await tick();
+  assert.equal(h.binds.length, 3, "unmounted slots never rebind");
+  assert.equal(h.unsubscribed(), 3);
 });
 
 test("TUI part retries while the server part loads and gives up after unmount", async () => {

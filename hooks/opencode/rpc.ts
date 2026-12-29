@@ -19,6 +19,15 @@ export const AgentStatusRpc = Rpc.define({
       },
       output: { type: "object", additionalProperties: false },
     },
+    bound: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"],
+        additionalProperties: false,
+      },
+      output: { type: "boolean" },
+    },
   },
   events: {},
 });

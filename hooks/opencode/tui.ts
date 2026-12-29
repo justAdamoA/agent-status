@@ -33,12 +33,17 @@ function Bind(props: { sessionID: string; shown: Set<string> }): null {
     }
     // untrack: reading the session's location must not make session updates re-run this effect.
     untrack(() => void bind(8));
-    const stop = context.data.on("session.execution.started", (event) => {
+    // A location reload resumes a step without starting another execution.
+    const stops = (["session.execution.started", "session.step.started"] as const).map((type) => context.data.on(type, (event) => {
       if (event.data.sessionID === sessionID) void bind(3);
-    });
+    }));
+    stops.push(context.data.on("plugin.updated", (event) => {
+      const location = context.data.session.get(sessionID)?.location ?? context.location ?? context.data.location.default();
+      if (!event.location || (event.location.directory === location.directory && event.location.workspaceID === location.workspaceID)) void bind(8);
+    }));
     onCleanup(() => {
       stopped = true;
-      stop();
+      for (const stop of stops) stop();
     });
   });
   return null;
