@@ -454,22 +454,24 @@ def scenario_installer_roundtrip(ctx: Ctx) -> Outcome:
     env = dict(os.environ, COPILOT_HOME=ctx.env["COPILOT_HOME"])
     installer = [sys.executable, str(REPO_ROOT / "hooks" / "install-copilot-hooks.py")]
     removed = subprocess.run([*installer, "--remove"], env=env, capture_output=True, text=True, timeout=15)
+    outcome: Outcome | None = None
     try:
         if removed.returncode != 0:
-            return Outcome(False, f"--remove failed: {removed.stderr}")
-        ctx.mock.set_responses([text_response("Hooks are gone.")])
-        with ctx.session() as pty:
-            send_prompt(pty, "Anything")
-            pty.wait_for_output("Hooks are gone.", timeout=20.0)
-            time.sleep(1.5)
-            items = reqs(ctx.recorder.events)
-            if items:
-                return Outcome(False, f"events after --remove: {brief(items)}", pty.output)
+            outcome = Outcome(False, f"--remove failed: {removed.stderr}")
+        else:
+            ctx.mock.set_responses([text_response("Hooks are gone.")])
+            with ctx.session() as pty:
+                send_prompt(pty, "Anything")
+                pty.wait_for_output("Hooks are gone.", timeout=20.0)
+                time.sleep(1.5)
+                items = reqs(ctx.recorder.events)
+                if items:
+                    outcome = Outcome(False, f"events after --remove: {brief(items)}", pty.output)
     finally:
         restored = subprocess.run([*installer, str(ctx.cli_path)], env=env, capture_output=True, text=True, timeout=15)
-        if restored.returncode != 0:
-            return Outcome(False, f"reinstall failed, later scenarios are invalid: {restored.stderr}")
-    return Outcome(True, "after --remove no lights are reported; hooks reinstalled")
+    if restored.returncode != 0:
+        return Outcome(False, f"reinstall failed, later scenarios are invalid: {restored.stderr}")
+    return outcome or Outcome(True, "after --remove no lights are reported; hooks reinstalled")
 
 
 SCENARIOS: list[tuple[str, Callable[[Ctx], Outcome]]] = [
