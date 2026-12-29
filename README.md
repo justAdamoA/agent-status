@@ -94,11 +94,28 @@ Click any lit light, hover row, or notification banner — or press a global hot
 - **Multi-agent & multi-tab ready** — tracks simultaneous sessions independently with count badges and per-session hover details.
 - **Sounds, banners & Quiet Mode** — native macOS system sounds, optional Notification Center banners, and timed Quiet Mode.
 
-<p align="center">
-  <img src="assets/floating-pill.png" alt="Floating pill widget and hover card" width="48%" />
-  &nbsp;
-  <img src="assets/menubar-menu.png" alt="Menu bar icon and settings menu" width="32%" />
-</p>
+<table>
+  <tr>
+    <td width="50%">
+      <img src="assets/floating-pill.png" alt="Floating widget with orange working border and unified hover overview" /><br />
+      <sub><strong>Floating widget + Unified Overview</strong> — live working timers and per-session summaries</sub>
+    </td>
+    <td width="50%">
+      <img src="assets/menubar-expanded.png" alt="Expanded menu bar widget with 4 live counters and unified hover overview" /><br />
+      <sub><strong>Expanded Menu Bar</strong> — 4 live counters, working border, and unified hover overview</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="assets/widget-shapes.png" alt="All 4 widget shapes and border styles: Vertical Pill, Horizontal Pill, 2x2 Grid, and 4-Point Star" /><br />
+      <sub><strong>4 shapes &amp; custom borders</strong> — Vertical Pill, Horizontal Pill, 2×2 Grid, and 4-Point Star in Dark/Light themes</sub>
+    </td>
+    <td width="50%">
+      <img src="assets/menubar-menu.png" alt="Compact 2x2 cube menu bar icon and settings menu" /><br />
+      <sub><strong>Compact 2×2 cube icon &amp; menu</strong> — quick access to all layouts, borders, audio, and hotkeys</sub>
+    </td>
+  </tr>
+</table>
 
 ## Quick Install
 

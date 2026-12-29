@@ -151,13 +151,27 @@
       margin-bottom: 22px;
     }
     .badge {
-      font-size: 12.5px;
-      color: var(--text-muted);
-      padding: 5px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #d6dce8;
+      padding: 6px 13px;
       border-radius: 999px;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.065);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
     }
+    .badge-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .badge-dot.blue   { background: var(--blue);   box-shadow: 0 0 8px rgba(59, 130, 246, 0.8); }
+    .badge-dot.orange { background: var(--orange); box-shadow: 0 0 8px rgba(249, 115, 22, 0.8); }
+    .badge-dot.green  { background: var(--green);  box-shadow: 0 0 8px rgba(34, 197, 94, 0.8); }
     h1 {
       margin: 0 auto 18px;
       max-width: 780px;
@@ -300,6 +314,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      min-height: 26px;
       margin-bottom: 12px;
     }
     .signal-dot {
@@ -307,16 +322,28 @@
       height: 14px;
       border-radius: 50%;
     }
+    .signal-keys {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
     .signal-kbd {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--text-dim);
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 2px 6px;
-      letter-spacing: 0.02em;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 550;
+      line-height: 1;
+      color: #e2e8f4;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-bottom-color: rgba(255, 255, 255, 0.09);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+      border-radius: 5px;
+      min-width: 21px;
+      height: 22px;
+      padding: 0 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .signal-dot.working  { background: transparent; border: 2.5px solid var(--orange); box-shadow: 0 0 12px rgba(249, 115, 22, 0.65); }
     .signal-dot.done     { background: var(--green);  box-shadow: 0 0 12px rgba(34, 197, 94, 0.65); }
@@ -363,27 +390,81 @@
       border-radius: var(--radius);
       background: var(--bg-card);
       border: 1px solid var(--border);
+      transition: border-color 0.15s ease, transform 0.15s ease;
     }
-    .feature-card h3 { margin: 0 0 8px; font-size: 16.5px; }
+    .feature-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+    .feature-head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 10px;
+    }
+    .feature-icon {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+    }
+    .feature-icon svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .feature-icon.blue   { color: #60a5fa; background: rgba(59, 130, 246, 0.12); border-color: rgba(59, 130, 246, 0.24); }
+    .feature-icon.green  { color: #4ade80; background: rgba(34, 197, 94, 0.12);  border-color: rgba(34, 197, 94, 0.24); }
+    .feature-icon.yellow { color: #facc15; background: rgba(234, 179, 8, 0.12);  border-color: rgba(234, 179, 8, 0.24); }
+    .feature-icon.orange { color: #fb923c; background: rgba(249, 115, 22, 0.12); border-color: rgba(249, 115, 22, 0.24); }
+    .feature-icon.purple { color: #c084fc; background: rgba(168, 85, 247, 0.12); border-color: rgba(168, 85, 247, 0.24); }
+    .feature-icon.teal   { color: #2dd4bf; background: rgba(20, 184, 166, 0.12); border-color: rgba(20, 184, 166, 0.24); }
+    .feature-card h3 { margin: 0; font-size: 16px; line-height: 1.3; }
     .feature-card p  { margin: 0; font-size: 14.5px; color: var(--text-muted); }
 
-    /* Screenshots */
-    .shots-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
-      align-items: stretch;
+    /* Screenshots Carousel */
+    .carousel-section {
+      padding-top: 24px;
     }
+    .carousel-shell {
+      position: relative;
+    }
+    .carousel-track {
+      display: flex;
+      gap: 20px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 4px 2px 8px;
+    }
+    .carousel-track::-webkit-scrollbar { display: none; }
     .shot-card {
+      flex: 0 0 calc(50% - 10px);
+      scroll-snap-align: start;
       display: flex;
       flex-direction: column;
       border-radius: var(--radius);
       overflow: hidden;
       border: 1px solid var(--border);
       background: #0f131b;
+      margin: 0;
+      transition: border-color 0.15s ease;
+    }
+    .shot-card:hover {
+      border-color: var(--border-strong);
     }
     .shot-media {
-      flex: 1;
+      aspect-ratio: 760 / 500;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -392,13 +473,60 @@
     .shot-media img {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
     }
     .shot-card figcaption {
-      padding: 12px 16px;
+      padding: 13px 16px;
       font-size: 13px;
       color: var(--text-muted);
       border-top: 1px solid var(--border);
+    }
+    .carousel-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .carousel-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .carousel-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .carousel-btn:active { transform: scale(0.95); }
+    .carousel-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .carousel-dot {
+      width: 8px;
+      height: 8px;
+      padding: 0;
+      border-radius: 999px;
+      border: none;
+      background: rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+    .carousel-dot:hover { background: rgba(255, 255, 255, 0.45); }
+    .carousel-dot.active {
+      width: 22px;
+      background: var(--orange);
     }
 
     /* Footer */
@@ -425,7 +553,7 @@
 
     @media (max-width: 720px) {
       .nav-links a:not(.nav-cta) { display: none; }
-      .shots-grid { grid-template-columns: 1fr; }
+      .shot-card { flex: 0 0 100%; }
       .install-box { flex-direction: column; align-items: stretch; }
       .copy-btn { width: 100%; }
     }
@@ -452,9 +580,9 @@
     <section class="hero">
       <div class="container">
         <div class="badge-row">
-          <span class="badge">macOS 14+ (Apple Silicon &amp; Intel)</span>
-          <span class="badge">Pure Swift · Zero Dependencies</span>
-          <span class="badge">MIT Open Source</span>
+          <span class="badge"><span class="badge-dot blue" aria-hidden="true"></span>macOS 14+ (Apple Silicon &amp; Intel)</span>
+          <span class="badge"><span class="badge-dot orange" aria-hidden="true"></span>Pure Swift · Zero Dependencies</span>
+          <span class="badge"><span class="badge-dot green" aria-hidden="true"></span>MIT Open Source</span>
         </div>
 
         <h1>Always-on-top status lights for your AI coding agents.</h1>
@@ -503,7 +631,7 @@
           <div class="signal-card">
             <div class="signal-head">
               <div class="signal-dot done"></div>
-              <kbd class="signal-kbd" title="Global hotkey for Done">⌃⌥⌘D</kbd>
+              <span class="signal-keys" title="Global hotkey for Done"><kbd class="signal-kbd">⌃</kbd><kbd class="signal-kbd">⌥</kbd><kbd class="signal-kbd">⌘</kbd><kbd class="signal-kbd">D</kbd></span>
             </div>
             <h3>Done</h3>
             <p>Turn finished cleanly. Hover to read a quick snippet of the final reply before switching back.</p>
@@ -511,7 +639,7 @@
           <div class="signal-card">
             <div class="signal-head">
               <div class="signal-dot failed"></div>
-              <kbd class="signal-kbd" title="Global hotkey for Failed">⌃⌥⌘F</kbd>
+              <span class="signal-keys" title="Global hotkey for Failed"><kbd class="signal-kbd">⌃</kbd><kbd class="signal-kbd">⌥</kbd><kbd class="signal-kbd">⌘</kbd><kbd class="signal-kbd">F</kbd></span>
             </div>
             <h3>Failed</h3>
             <p>Immediate red alert on tool errors, auth/rate limits, or token limits.</p>
@@ -519,7 +647,7 @@
           <div class="signal-card">
             <div class="signal-head">
               <div class="signal-dot question"></div>
-              <kbd class="signal-kbd" title="Global hotkey for Question">⌃⌥⌘Q</kbd>
+              <span class="signal-keys" title="Global hotkey for Question"><kbd class="signal-kbd">⌃</kbd><kbd class="signal-kbd">⌥</kbd><kbd class="signal-kbd">⌘</kbd><kbd class="signal-kbd">Q</kbd></span>
             </div>
             <h3>Question</h3>
             <p>Blue light when an agent pauses and needs your answer to keep moving.</p>
@@ -527,7 +655,7 @@
           <div class="signal-card">
             <div class="signal-head">
               <div class="signal-dot approval"></div>
-              <kbd class="signal-kbd" title="Global hotkey for Approval">⌃⌥⌘A</kbd>
+              <span class="signal-keys" title="Global hotkey for Approval"><kbd class="signal-kbd">⌃</kbd><kbd class="signal-kbd">⌥</kbd><kbd class="signal-kbd">⌘</kbd><kbd class="signal-kbd">A</kbd></span>
             </div>
             <h3>Approval</h3>
             <p>Yellow light when a command or edit is waiting for your permission or review.</p>
@@ -590,48 +718,103 @@
         </p>
         <div class="features-grid">
           <div class="feature-card">
-            <h3>Exact tab &amp; pane focus + global hotkeys</h3>
+            <div class="feature-head">
+              <div class="feature-icon blue" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+              </div>
+              <h3>Exact tab &amp; pane focus + global hotkeys</h3>
+            </div>
             <p>Click any light — or press <code>⌃⌥⌘D/F/Q/A</code> (no Accessibility permissions needed) — to step through waiting agents one by one and jump straight to the exact iTerm2 tab/pane, tmux pane, or host app.</p>
           </div>
           <div class="feature-card">
-            <h3>Multi-agent &amp; multi-tab ready</h3>
-            <p>Tracks simultaneous sessions independently with count badges and a non-activating hover card showing each session's summary.</p>
+            <div class="feature-head">
+              <div class="feature-icon green" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 18 10 5 10-5"/></svg>
+              </div>
+              <h3>Multi-agent &amp; unified overview</h3>
+            </div>
+            <p>Tracks simultaneous sessions independently with count badges and a non-activating hover card — switch between Per-Light cards or a single Unified Overview showing every active and waiting agent.</p>
           </div>
           <div class="feature-card">
-            <h3>Sounds, banners &amp; Quiet Mode</h3>
+            <div class="feature-head">
+              <div class="feature-icon yellow" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              </div>
+              <h3>Sounds, banners &amp; Quiet Mode</h3>
+            </div>
             <p>Built-in macOS system sounds, optional Notification Center banners with status badges, and one-click timed Quiet Mode.</p>
           </div>
           <div class="feature-card">
-            <h3>Pure Swift, ~0% idle CPU</h3>
+            <div class="feature-head">
+              <div class="feature-icon orange" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>
+              </div>
+              <h3>Pure Swift, ~0% idle CPU</h3>
+            </div>
             <p>Zero third-party dependencies. Animations unmount completely when idle so it never burns battery.</p>
           </div>
           <div class="feature-card">
-            <h3>4 shapes, 3 sizes, 3 themes</h3>
-            <p>Floats across all macOS Spaces and fullscreen apps without stealing focus — or hide the widget anytime for menu-bar-only mode. Choose Vertical Pill, Horizontal Pill, 2&times;2 Grid, or 4-Point Star.</p>
+            <div class="feature-head">
+              <div class="feature-icon purple" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              </div>
+              <h3>Floating widget or Expanded Menu Bar</h3>
+            </div>
+            <p>Floats across all macOS Spaces and fullscreen apps in 4 shapes (Vertical Pill, Horizontal Pill, 2&times;2 Grid, 4-Point Star) with custom base borders &amp; themes — or switch to the Expanded Menu Bar with 4 live counters and hide the floating widget completely.</p>
           </div>
           <div class="feature-card">
-            <h3>100% local &amp; fail-open</h3>
+            <div class="feature-head">
+              <div class="feature-icon teal" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+              </div>
+              <h3>100% local &amp; fail-open</h3>
+            </div>
             <p>Talks over a private <code>0600</code> Unix socket with no open network ports. Hooks always exit 0 and never block your agent.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section>
+    <section class="carousel-section" aria-label="Screenshots">
       <div class="container">
-        <div class="shots-grid">
-          <figure class="shot-card" style="margin:0">
-            <div class="shot-media">
-              <img src="assets/floating-pill.png" alt="Floating pill widget and hover card" />
+        <div class="carousel-shell">
+          <div class="carousel-track" id="shots-track" tabindex="0" aria-roledescription="carousel">
+            <figure class="shot-card">
+              <div class="shot-media">
+                <img src="assets/floating-pill.png" alt="Floating widget with orange working border and unified hover overview" />
+              </div>
+              <figcaption>Floating pill + unified hover overview with live working timers and per-session summaries</figcaption>
+            </figure>
+            <figure class="shot-card">
+              <div class="shot-media">
+                <img src="assets/menubar-expanded.png" alt="Expanded menu bar widget with 4 live counters and unified hover overview" loading="lazy" />
+              </div>
+              <figcaption>Expanded menu bar with 4 live counters, working border, and unified hover overview</figcaption>
+            </figure>
+            <figure class="shot-card">
+              <div class="shot-media">
+                <img src="assets/widget-shapes.png" alt="All 4 widget shapes and border styles: Vertical Pill, Horizontal Pill, 2x2 Grid, and 4-Point Star" loading="lazy" />
+              </div>
+              <figcaption>4 widget shapes, custom base &amp; working borders, and Dark / Light / System themes</figcaption>
+            </figure>
+            <figure class="shot-card">
+              <div class="shot-media">
+                <img src="assets/menubar-menu.png" alt="Compact 2x2 cube menu bar icon and settings menu" loading="lazy" />
+              </div>
+              <figcaption>Compact 2&times;2 cube menu bar icon and full settings menu</figcaption>
+            </figure>
+          </div>
+
+          <div class="carousel-controls">
+            <button class="carousel-btn" id="carousel-prev" type="button" aria-label="Previous screenshot">&larr;</button>
+            <div class="carousel-dots" id="carousel-dots" role="tablist" aria-label="Choose screenshot">
+              <button class="carousel-dot active" type="button" role="tab" aria-selected="true" aria-label="Slide 1" data-slide="0"></button>
+              <button class="carousel-dot" type="button" role="tab" aria-selected="false" aria-label="Slide 2" data-slide="1"></button>
+              <button class="carousel-dot" type="button" role="tab" aria-selected="false" aria-label="Slide 3" data-slide="2"></button>
+              <button class="carousel-dot" type="button" role="tab" aria-selected="false" aria-label="Slide 4" data-slide="3"></button>
             </div>
-            <figcaption>Floating pill + non-activating hover card with per-session summaries</figcaption>
-          </figure>
-          <figure class="shot-card" style="margin:0">
-            <div class="shot-media">
-              <img src="assets/menubar-menu.png" alt="Menu bar icon and settings menu" />
-            </div>
-            <figcaption>Live 4-dot menu bar icon and settings</figcaption>
-          </figure>
+            <button class="carousel-btn" id="carousel-next" type="button" aria-label="Next screenshot">&rarr;</button>
+          </div>
         </div>
       </div>
     </section>
@@ -708,6 +891,111 @@
         sel.addRange(range);
       }
     });
+
+    // Screenshots carousel
+    const carouselShell = document.querySelector(".carousel-shell");
+    const track = document.getElementById("shots-track");
+    const prevBtn = document.getElementById("carousel-prev");
+    const nextBtn = document.getElementById("carousel-next");
+    const dotsWrap = document.getElementById("carousel-dots");
+    const slides = Array.from(track.querySelectorAll(".shot-card"));
+    let dots = [];
+    let autoPlayTimer = null;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    function visibleSlideCount() {
+      return window.innerWidth <= 720 ? 1 : 2;
+    }
+
+    function maxIndex() {
+      return Math.max(0, slides.length - visibleSlideCount());
+    }
+
+    function currentSlideIndex() {
+      if (!slides.length) return 0;
+      const step = slides[0].offsetWidth + 20;
+      return Math.min(maxIndex(), Math.max(0, Math.round(track.scrollLeft / step)));
+    }
+
+    function syncDots(idx) {
+      dots.forEach((dot, i) => {
+        const active = i === idx;
+        dot.classList.toggle("active", active);
+        dot.setAttribute("aria-selected", String(active));
+      });
+    }
+
+    function stopAutoPlay() {
+      if (autoPlayTimer !== null) {
+        clearInterval(autoPlayTimer);
+        autoPlayTimer = null;
+      }
+    }
+
+    function startAutoPlay() {
+      stopAutoPlay();
+      if (reducedMotion.matches || document.hidden) return;
+      autoPlayTimer = setInterval(() => {
+        goToSlide(currentSlideIndex() + 1, false);
+      }, 5000);
+    }
+
+    function buildDots() {
+      const count = maxIndex() + 1;
+      if (dots.length === count) return;
+      dotsWrap.innerHTML = "";
+      dots = Array.from({ length: count }, (_, i) => {
+        const btn = document.createElement("button");
+        btn.className = "carousel-dot";
+        btn.type = "button";
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-label", `View ${i + 1} of ${count}`);
+        btn.addEventListener("click", () => goToSlide(i));
+        dotsWrap.appendChild(btn);
+        return btn;
+      });
+      syncDots(currentSlideIndex());
+    }
+
+    function goToSlide(idx, resetTimer = true) {
+      const limit = maxIndex();
+      const wrapped = idx < 0 ? limit : idx > limit ? 0 : idx;
+      const target = slides[wrapped];
+      if (!target) return;
+      track.scrollTo({ left: target.offsetLeft - track.offsetLeft, behavior: "smooth" });
+      syncDots(wrapped);
+      if (resetTimer) startAutoPlay();
+    }
+
+    buildDots();
+    startAutoPlay();
+    window.addEventListener("resize", buildDots);
+    prevBtn.addEventListener("click", () => goToSlide(currentSlideIndex() - 1));
+    nextBtn.addEventListener("click", () => goToSlide(currentSlideIndex() + 1));
+
+    carouselShell.addEventListener("mouseenter", stopAutoPlay);
+    carouselShell.addEventListener("mouseleave", startAutoPlay);
+    carouselShell.addEventListener("focusin", stopAutoPlay);
+    carouselShell.addEventListener("focusout", startAutoPlay);
+    document.addEventListener("visibilitychange", () => {
+      document.hidden ? stopAutoPlay() : startAutoPlay();
+    });
+
+    track.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goToSlide(currentSlideIndex() - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goToSlide(currentSlideIndex() + 1);
+      }
+    });
+
+    let scrollTimer;
+    track.addEventListener("scroll", () => {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => syncDots(currentSlideIndex()), 80);
+    }, { passive: true });
   </script>
 </body>
 </html>
