@@ -1,0 +1,58 @@
+name: Retry CI Runner Timeouts
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry-unacquired-jobs:
+    name: Auto-retry unacquired runner jobs
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check failed jobs and re-run if runner acquisition failed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          REPO: ${{ github.repository }}
+        run: |
+          jobs_json="$(gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" --jq '.jobs')"
+
+          should_retry="$(python3 -c '
+          import json, sys
+          jobs = [j for page in sys.stdin.read().splitlines() if page.strip() for j in json.loads(page)]
+          failed = [j for j in jobs if j.get("conclusion") == "failure"]
+          if not failed:
+              print("no: no failed jobs")
+              sys.exit(0)
+          real_failures = [
+              j["name"]
+              for j in failed
+              if any(s.get("conclusion") == "failure" for s in (j.get("steps") or []))
+          ]
+          if real_failures:
+              print("no: real step failures in " + ", ".join(real_failures))
+          else:
+              print("yes: " + ", ".join(j["name"] for j in failed))
+          ' <<< "$jobs_json")"
+
+          echo "Decision: ${should_retry}"
+          if [[ "${should_retry}" != yes:* ]]; then
+            exit 0
+          fi
+
+          echo "Waiting 30s before re-running failed jobs (attempt ${RUN_ATTEMPT} -> $((RUN_ATTEMPT + 1)))..."
+          sleep 30
+          gh api -X POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"

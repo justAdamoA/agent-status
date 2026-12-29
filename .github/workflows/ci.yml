@@ -23,7 +23,8 @@ on:
       - ".github/workflows/wiki.yml"
       - "scripts/sync-wiki.py"
   schedule:
-    - cron: "0 6 * * *"
+    # Off the :00 top-of-the-hour cron storm to reduce macOS runner queue spikes.
+    - cron: "37 4 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -70,7 +71,7 @@ jobs:
   build-and-test:
     name: Format, Lint, Test & Build (macOS)
     needs: lint-and-plugin-tests
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Checkout
@@ -93,12 +94,13 @@ jobs:
         with:
           name: agent-status-cli
           path: dist/agent-status
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
   e2e:
     name: E2E (${{ matrix.agent }})
     needs: build-and-test
-    runs-on: macos-15
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
@@ -176,3 +178,4 @@ jobs:
           name: e2e-${{ matrix.agent }}-report
           path: e2e-artifacts
           retention-days: 7
+          overwrite: true
