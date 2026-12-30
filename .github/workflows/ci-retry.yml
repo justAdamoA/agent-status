@@ -17,7 +17,7 @@ jobs:
     name: Auto-retry unacquired runner jobs
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.run_attempt < 4
+      github.event.workflow_run.run_attempt < fromJSON(vars.CI_RETRY_MAX_ATTEMPTS || '10')
     runs-on: ubuntu-latest
 
     steps:
@@ -26,6 +26,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          MAX_ATTEMPTS: ${{ vars.CI_RETRY_MAX_ATTEMPTS || '10' }}
+          BASE_DELAY_SECONDS: ${{ vars.CI_RETRY_BASE_DELAY_SECONDS || '10' }}
+          MAX_DELAY_SECONDS: ${{ vars.CI_RETRY_MAX_DELAY_SECONDS || '600' }}
           REPO: ${{ github.repository }}
         run: |
           jobs_json="$(gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" --jq '.jobs')"
@@ -59,6 +62,14 @@ jobs:
             exit 0
           fi
 
-          echo "Waiting 30s before re-running failed jobs (attempt ${RUN_ATTEMPT} -> $((RUN_ATTEMPT + 1)))..."
-          sleep 30
+          delay_seconds="$(python3 -c '
+          import os
+          attempt = max(1, int(os.environ["RUN_ATTEMPT"]))
+          base = max(0, int(os.environ["BASE_DELAY_SECONDS"]))
+          cap = max(base, int(os.environ["MAX_DELAY_SECONDS"]))
+          print(min(cap, base * (2 ** (attempt - 1))))
+          ')"
+
+          echo "Waiting ${delay_seconds}s before re-running failed jobs (attempt ${RUN_ATTEMPT}/${MAX_ATTEMPTS} -> $((RUN_ATTEMPT + 1)))..."
+          sleep "${delay_seconds}"
           gh api -X POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
