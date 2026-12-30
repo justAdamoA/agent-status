@@ -13,7 +13,7 @@ import threading
 import unittest
 import urllib.request
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 os.environ.pop("GITHUB_STEP_SUMMARY", None)
 
@@ -251,6 +251,45 @@ class MockTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def approval_context(self, output):
+        approved = threading.Event()
+        approval = final_event("approval") | {"detail": "echo codex-escalated-ok"}
+        paused = {"active": {"approval": [approval]}, "working": []}
+        resumed = {"active": {}, "working": [{"id": "root"}]}
+        pty = Mock()
+        pty.wait_for_output.side_effect = lambda text, **_: text in output
+
+        def send(data):
+            # A press-only terminal cannot distinguish a second Enter from a held
+            # submit key. Codex's view-transition guard consumes that early Enter.
+            if data == "y":
+                approved.set()
+
+        pty.send.side_effect = send
+        ctx = Mock()
+        ctx.session.return_value = contextlib.nullcontext(pty)
+        ctx.server.status.side_effect = lambda: resumed if approved.is_set() else paused
+        ctx.server.wait_for.side_effect = lambda condition: self.assertTrue(condition())
+        ctx.server.notifications = [approval]
+        ctx.identity.return_value = ("root", "turn", Path("/unused"))
+        ctx.mock.wait_served.side_effect = lambda count: count == 2 and approved.is_set()
+        ctx.has_event.side_effect = lambda name: name == "PostToolUse" and approved.is_set()
+        ctx.finish.side_effect = lambda *_, **__: self.assertTrue(approved.is_set())
+        return ctx, pty
+
+    def test_approval_resumes_when_early_enter_is_suppressed(self):
+        ctx, pty = self.approval_context("1. Yes, proceed (y)\n2. Yes, and don't ask again (p)")
+        suite.scenario_approval_exec_command(ctx)
+        ctx.finish.assert_called_once_with("done", "Escalated command done.", allow_approval=True)
+
+    def test_approval_requires_allow_once_option_before_sending_a_decision(self):
+        ctx, pty = self.approval_context("Yes, and don't ask again (p)")
+        with self.assertRaisesRegex(AssertionError, "approval UI never mounted"):
+            suite.scenario_approval_exec_command(ctx)
+        self.assertEqual(pty.send.call_count, 1, "sent an approval decision without the allow-once option")
+        ctx.mock.wait_served.assert_not_called()
+        ctx.finish.assert_not_called()
+
     def test_verified_concurrent_state_survives_session_cleanup(self):
         from types import SimpleNamespace
 

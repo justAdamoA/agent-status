@@ -504,8 +504,10 @@ def scenario_approval_exec_command(ctx: Ctx) -> str:
         assert len(attention) == 1 and attention[0].get("conversationId") == session_id, state
         assert "echo codex-escalated-ok" in (attention[0].get("detail") or ""), attention
         assert not state.get("working"), "Working remained active while awaiting approval"
-        assert pty.wait_for_output("Yes", timeout=5), "approval UI never mounted"
-        pty.send("\r")
+        assert pty.wait_for_output("Yes, proceed", timeout=5), "approval UI never mounted"
+        # Codex can suppress an early second Enter as a held submit key on this
+        # press-only PTY. The explicit allow-once shortcut is a distinct key.
+        pty.send("y")
         assert ctx.mock.wait_served(2), "approved command never reached the next model request"
         assert ctx.has_event("PostToolUse"), "approved command never completed"
         state = ctx.server.status()
