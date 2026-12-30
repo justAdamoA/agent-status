@@ -175,7 +175,7 @@ do {
     let req = AgyHookProcessor.process(payloadData: bypassData, env: sampleEnv)
     assertEqual(req?.status, .approval, "bypass run_command approval")
     assertEqual(req?.detail, "Install jq", "bypass run_command detail")
-    assertEqual(req?.delaySeconds, 30.0, "bypass run_command debounced 30s")
+    assertEqual(req?.delaySeconds, 25.0, "bypass run_command debounced 25s")
 
     let postBypass = encodeJSON([
         "hookEventName": "PostToolUse",
@@ -294,6 +294,56 @@ do {
     assertEqual(gitEditReq?.status, .approval, ".git/config edit_file approval")
     assertEqual(gitEditReq?.detail, "Edit protected file: .git/config", ".git/config edit_file detail")
     assertEqual(gitEditReq?.delaySeconds, 2.0, ".git/config edit_file debounced 2s")
+
+    // 9c. Symlinked workspace: realpath vs symlink path (existing & new files) and escaping symlink
+    let symBase = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "agent-status-sym-\(UUID().uuidString)")
+    let realWs = symBase.appendingPathComponent("real-ws")
+    let linkWs = symBase.appendingPathComponent("link-ws")
+    let outsideDir = symBase.appendingPathComponent("outside")
+    try! FileManager.default.createDirectory(at: realWs, withIntermediateDirectories: true)
+    try! FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+    let existingInWs = realWs.appendingPathComponent("README.md")
+    try! "hi".write(to: existingInWs, atomically: true, encoding: .utf8)
+    let outsideFile = outsideDir.appendingPathComponent("secret.txt")
+    try! "nope".write(to: outsideFile, atomically: true, encoding: .utf8)
+    try! FileManager.default.createSymbolicLink(at: linkWs, withDestinationURL: realWs)
+    let escapeLink = realWs.appendingPathComponent("escape.txt")
+    try! FileManager.default.createSymbolicLink(at: escapeLink, withDestinationURL: outsideFile)
+    defer { try? FileManager.default.removeItem(at: symBase) }
+
+    // Workspace reported as symlink, tool arg as realpath
+    let symWsRealArg = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9c",
+        "workspacePaths": [linkWs.path],
+        "toolCall": ["name": "read_file", "args": ["Path": existingInWs.path]],
+    ])
+    assertNil(
+        AgyHookProcessor.process(payloadData: symWsRealArg, env: sampleEnv),
+        "symlinked workspace matches realpath tool arg")
+
+    // Workspace reported as realpath, tool arg as new (not-yet-created) file under symlink
+    let realWsSymNewFile = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9c",
+        "workspacePaths": [realWs.path],
+        "toolCall": ["name": "write_file", "args": ["Path": linkWs.appendingPathComponent("sub/new.swift").path]],
+    ])
+    assertNil(
+        AgyHookProcessor.process(payloadData: realWsSymNewFile, env: sampleEnv),
+        "new file under symlinked workspace matches realpath workspace")
+
+    // Symlink inside workspace pointing outside workspace still triggers approval
+    let escapingRead = encodeJSON([
+        "hookEventName": "PreToolUse",
+        "conversationId": "conv-9c",
+        "workspacePaths": [realWs.path],
+        "toolCall": ["name": "read_file", "args": ["Path": escapeLink.path]],
+    ])
+    let escapingReq = AgyHookProcessor.process(payloadData: escapingRead, env: sampleEnv)
+    assertEqual(escapingReq?.status, .approval, "symlink escaping workspace triggers approval")
+    assertEqual(escapingReq?.delaySeconds, 2.0, "symlink escaping workspace debounced 2s")
 }
 
 // 10. PreInvocation starts/refreshes working state

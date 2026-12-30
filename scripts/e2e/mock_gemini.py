@@ -14,10 +14,15 @@ class ScriptedResponse:
     status: int = 200
     parts: Optional[list[dict[str, Any]]] = None
     error_body: Optional[dict[str, Any]] = None
+    hold_seconds: float = 0.0
 
 
 def text_response(text: str) -> ScriptedResponse:
     return ScriptedResponse(parts=[{"text": text}])
+
+
+def slow_text_response(text: str, hold_seconds: float = 4.0) -> ScriptedResponse:
+    return ScriptedResponse(parts=[{"text": text}], hold_seconds=hold_seconds)
 
 
 def tool_call_response(name: str, args: dict[str, Any]) -> ScriptedResponse:
@@ -83,9 +88,17 @@ class MockGeminiServer:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
-                if length:
-                    self.rfile.read(length)
-                spec = parent._pop_response()
+                raw_body = self.rfile.read(length).decode("utf-8", errors="replace") if length else ""
+
+                # Interactive agy TUI sends a background title-generation call on the first turn;
+                # answer it without consuming scripted scenario responses.
+                if "conversation title generator" in raw_body:
+                    spec = text_response("E2E Conversation")
+                else:
+                    spec = parent._pop_response()
+
+                if spec.hold_seconds > 0:
+                    time.sleep(spec.hold_seconds)
 
                 if spec.status != 200 or spec.error_body is not None:
                     self.send_response(spec.status)

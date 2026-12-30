@@ -8,7 +8,7 @@ All integrations are strictly **fail-open** — a missing CLI, stopped `AgentSta
 
 | Agent | Last Verified | Date | Notes |
 | --- | --- | --- | --- |
-| [Antigravity (`agy`)](#antigravity-agy) | `1.6.5` | 2026-12-29 | Hook contract & changelog checked on `1.6.5` (no hook or payload changes); live capture on `1.5.32` |
+| [Antigravity (`agy`)](#antigravity-agy) | `1.6.6` | 2026-12-30 | 19 live PTY E2E scenarios (`make e2e-agy`) passed, including multi-turn, concurrent sessions, and `-p` known-gap probe (still identical hooks/env to TUI) |
 | [Claude Code](#claude-code) | `2.1.358` | 2026-12-29 | Changelog checked through `2.1.358` (no hook or payload changes); 15 live E2E scenarios (`make e2e-claude`) passed; `Interrupt` hook requires `2.1.335+` |
 | [OpenAI Codex CLI](#openai-codex-cli) | `0.180.0` | 2026-12-29 | 45 installer/harness tests and 19 live E2E scenarios through the native coordinator/store passed (`make test-codex`, `make e2e-codex`), including buffered terminal input during tool interruption; last GUI smoke test on `0.178.0` (`--no-daemon`) |
 | [OpenCode V2](#opencode-v2) | `2.7.0` | 2026-12-29 | 45 plugin tests, 21 E2E harness tests, and 22 live E2E scenarios (`make e2e-opencode`) passed, including late startup binding, finite subagent background work, persistent shells, and mid-turn reload focus; original event capture on `2.5.1` |
@@ -26,7 +26,7 @@ Wired into `~/.gemini/config/hooks.json` (see [hooks/agy-hooks.json](../hooks/ag
 | 🟢 **Done** | `Stop` with normal completion (`NO_TOOL_CALL`, etc.) once `fullyIdle` is not `false` |
 | 🔴 **Failed** | `Stop` with `ERROR`, `MAX_INVOCATIONS`, `MAX_TOKEN_BUDGET_EXCEEDED`, or non-empty error |
 | 🔵 **Question** | `PreToolUse` on `ask_question`, or `Stop` (`fullyIdle` not `false`) where the assistant's final line ends with `?` |
-| 🟡 **Approval** | `PreToolUse` on `run_command` with `BypassSandbox: true` *(30s debounce)*, or file reads/edits outside workspace or on protected paths like `.git/` and `.env*` *(2s debounce)* so fast Always-Allowed calls cancel silently, or artifacts with `RequestFeedback: true` *(immediate)* |
+| 🟡 **Approval** | `PreToolUse` on `run_command` with `BypassSandbox: true` *(25s debounce)*, or file reads/edits outside workspace or on protected paths like `.git/` and `.env*` *(2s debounce)* so fast Always-Allowed calls cancel silently, or artifacts with `RequestFeedback: true` *(immediate)* |
 | 🟠 **Working border** | `PreInvocation` (tracks active sessions by `conversationId`; stays active while background tasks or subagents run, clears on final `Stop`, `ask_question`, or approval) |
 | *(Auto-clear)* | `PreInvocation` (clears old light for that conversation), `PostToolUse` on `ask_question`/approval tools, or `Stop` (`USER_CANCELED`) |
 

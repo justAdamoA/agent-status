@@ -173,7 +173,7 @@ struct CoreTests {
         #expect(req?.action == .set)
         #expect(req?.status == .approval)
         #expect(req?.detail == "Install jq")
-        #expect(req?.delaySeconds == 30.0)
+        #expect(req?.delaySeconds == 25.0)
 
         let postBypass = try encodeJSON([
             "hookEventName": "PostToolUse",

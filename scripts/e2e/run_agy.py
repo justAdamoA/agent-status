@@ -2,24 +2,28 @@
 """Live E2E test suite for Antigravity CLI (agy) using a local mock Gemini server and IPC socket recorder.
 
 Zero API keys required. Runs the real `agy` binary + real `hooks/install-agy-hooks.py` + real `agent-status` CLI.
+Every interactive scenario gets its own fresh `agy` PTY session, so one broken scenario cannot cascade.
 """
 
 import argparse
+import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import (  # noqa: E402
     REPO_ROOT,
+    PtySession,
     ScenarioResult,
     assert_working_then_final,
     clean_env,
@@ -32,6 +36,7 @@ from mock_gemini import (  # noqa: E402
     MockGeminiServer,
     ScriptedResponse,
     error_response,
+    slow_text_response,
     text_response,
     tool_call_response,
 )
@@ -44,6 +49,21 @@ FOCUS_ENV = {
     "TMUX_PANE": "%42",
 }
 EXPECTED_FOCUS = {"bundleId": "com.mitchellh.ghostty", "itermSessionId": "w0t0p0:E2E-ITERM-SESSION", "tmuxPane": "%42"}
+READY_MARKER = "? for shortcuts"
+
+
+def strip_ansi(text: str) -> str:
+    return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", text)
+
+
+def has_status(events: list[dict[str, Any]], status: str) -> bool:
+    return any(e["request"].get("action") == "set" and e["request"].get("status") == status for e in events)
+
+
+def send_prompt(pty: PtySession, text: str) -> None:
+    pty.send(text)
+    time.sleep(0.15)
+    pty.send("\r")
 
 
 @dataclass
@@ -80,7 +100,7 @@ class Ctx:
         }
         return clean_env(**values)
 
-    def agy_cmd(self, prompt: str, extra_args: list[str] | None = None, timeout: int = 30) -> list[str]:
+    def agy_print_cmd(self, prompt: str, extra_args: list[str] | None = None, timeout: int = 30) -> list[str]:
         return [
             "agy",
             "--no-server",
@@ -93,7 +113,7 @@ class Ctx:
             prompt,
         ]
 
-    def run_turn(
+    def run_print_turn(
         self,
         prompt: str,
         responses: list[ScriptedResponse],
@@ -103,13 +123,59 @@ class Ctx:
     ) -> subprocess.CompletedProcess[str]:
         self.mock.set_responses(responses)
         return subprocess.run(
-            self.agy_cmd(prompt, extra_args=extra_args, timeout=timeout),
+            self.agy_print_cmd(prompt, extra_args=extra_args, timeout=timeout),
             cwd=str(self.workspace_dir),
             env=self.env(),
             capture_output=True,
             text=True,
             timeout=timeout,
         )
+
+    @contextlib.contextmanager
+    def session(self, extra_args: tuple[str, ...] = ()) -> Iterator[PtySession]:
+        """A fresh interactive `agy` TUI, returned only once its input prompt is mounted."""
+        cmd = ["agy", "--no-server", "--settings", json.dumps({"modelProvider": "gemini"}), *extra_args]
+        with PtySession(cmd, cwd=self.workspace_dir, env=self.env()) as pty:
+            if not pty.wait_for_output(READY_MARKER, timeout=20.0):
+                tail = strip_ansi(pty.output)[-400:]
+                raise RuntimeError(f"agy TUI never became ready within 20s; screen tail: {tail!r}")
+            time.sleep(0.4)
+            yield pty
+        time.sleep(0.3)
+
+    def run_tui_turn(
+        self,
+        prompt: str,
+        responses: list[ScriptedResponse],
+        *,
+        wait_status: str = "done",
+        extra_args: tuple[str, ...] = (),
+        timeout: float = 20.0,
+    ) -> str:
+        self.mock.set_responses(responses)
+        with self.session(extra_args=extra_args) as pty:
+            send_prompt(pty, prompt)
+            self.recorder.wait_for(lambda ev: has_status(ev, wait_status), timeout=timeout)
+            time.sleep(0.3)
+            return pty.output
+
+
+def seed_agy_state(home_dir: Path, workspace_dir: Path) -> None:
+    """Bypass first-run onboarding and workspace trust dialogs in the isolated HOME."""
+    cache_dir = home_dir / ".gemini" / "antigravity-cli" / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "onboarding.json").write_text(
+        json.dumps(
+            {
+                "consumerOnboardingComplete": True,
+                "enterpriseOnboardingComplete": True,
+                "onboardingComplete": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    settings_path = home_dir / ".gemini" / "antigravity-cli" / "settings.json"
+    settings_path.write_text(json.dumps({"trustedWorkspaces": [str(workspace_dir)]}), encoding="utf-8")
 
 
 def install_agy_hooks(home_dir: Path, cli_path: Path) -> None:
@@ -181,6 +247,28 @@ def assert_tool_lifecycle(
 # ----------------------------------------------------------------------------------------------------------------------
 
 
+def scenario_non_interactive_known_gap(ctx: Ctx) -> Outcome:
+    """Pins the known agy 1.6.6 gap: `agy -p` emits the exact same hooks/env as interactive TUI.
+
+    If a future agy release stops firing hooks in `-p` mode or adds an entrypoint discriminator we
+    filter out, this scenario will fail so we can convert it into `non_interactive_ignored`.
+    """
+    proc = ctx.run_print_turn("Say headless", [text_response("Headless reply.")])
+    time.sleep(0.3)
+    ok, msg = assert_working_then_final(
+        ctx.recorder.events, "agy", "done", "Headless reply.", project=ctx.project, same_conversation=True
+    )
+    if not ok:
+        return Outcome(
+            False,
+            f"known gap changed (agy -p no longer emits standard working_start->done): {msg}",
+            proc.returncode,
+            proc.stdout,
+            proc.stderr,
+        )
+    return Outcome(True, "known gap: agy -p still fires working_start -> set(done)", proc.returncode, proc.stdout, proc.stderr)
+
+
 def scenario_hook_fail_open(ctx: Ctx) -> Outcome:
     """`agent-status hook agy` must print `{}` and exit 0 quickly even when the app (socket) is absent."""
     payload = json.dumps({"hookEventName": "Stop", "conversationId": "fail-open"})
@@ -203,23 +291,25 @@ def scenario_hook_fail_open(ctx: Ctx) -> Outcome:
 
 
 def scenario_done(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn("Run a quick check", [text_response("All checks passed.")])
+    out = ctx.run_tui_turn("Run a quick check", [text_response("All checks passed.")])
     ok, msg = assert_working_then_final(
         ctx.recorder.events, "agy", "done", "All checks passed.", project=ctx.project, same_conversation=True
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_question_text(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn("Ask me before deploying", [text_response("Should I deploy this now?")])
+    out = ctx.run_tui_turn(
+        "Ask me before deploying", [text_response("Should I deploy this now?")], wait_status="question"
+    )
     ok, msg = assert_working_then_final(
         ctx.recorder.events, "agy", "question", "Should I deploy this now?", project=ctx.project, same_conversation=True
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_focus_env_forwarded(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn("Check focus env", [text_response("Focus check done.")])
+    out = ctx.run_tui_turn("Check focus env", [text_response("Focus check done.")])
     items = [r for r in reqs(ctx.recorder.events) if r.get("action") in ("working_start", "set")]
     bad = [(r.get("action"), r.get("focus")) for r in items if r.get("focus") != EXPECTED_FOCUS]
     ok = bool(items) and not bad
@@ -228,11 +318,11 @@ def scenario_focus_env_forwarded(ctx: Ctx) -> Outcome:
         if ok
         else f"focus mismatch (expected {EXPECTED_FOCUS}): {bad or 'no events'}"
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_sandboxed_command_no_approval(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Run echo hello-sandbox",
         [
             tool_call_response(
@@ -246,14 +336,14 @@ def scenario_sandboxed_command_no_approval(ctx: Ctx) -> Outcome:
             ),
             text_response("Command finished."),
         ],
-        extra_args=["--sandbox", "--dangerously-skip-permissions"],
+        extra_args=("--sandbox", "--dangerously-skip-permissions"),
     )
     ok, msg = assert_no_approval_done(ctx.recorder.events, "Command finished.", project=ctx.project)
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_in_workspace_write_no_approval(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Create hello.txt",
         [
             tool_call_response("write_file", {"Path": str(ctx.workspace_dir / "hello.txt"), "Content": "hello\n"}),
@@ -261,7 +351,7 @@ def scenario_in_workspace_write_no_approval(ctx: Ctx) -> Outcome:
         ],
     )
     ok, msg = assert_no_approval_done(ctx.recorder.events, "Wrote hello.txt.", project=ctx.project)
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_in_workspace_read_no_approval(ctx: Ctx) -> Outcome:
@@ -269,7 +359,7 @@ def scenario_in_workspace_read_no_approval(ctx: Ctx) -> Outcome:
     safe_file.write_text("normal file\n", encoding="utf-8")
     env_example = ctx.workspace_dir / ".env.example"
     env_example.write_text("API_KEY=changeme\n", encoding="utf-8")
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Read notes.txt and .env.example",
         [
             tool_call_response("read_file", {"Path": str(safe_file)}),
@@ -278,11 +368,11 @@ def scenario_in_workspace_read_no_approval(ctx: Ctx) -> Outcome:
         ],
     )
     ok, msg = assert_no_approval_done(ctx.recorder.events, "Read safe files.", project=ctx.project)
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_approval_bypass_sandbox(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Run an unsandboxed command",
         [
             tool_call_response(
@@ -296,57 +386,59 @@ def scenario_approval_bypass_sandbox(ctx: Ctx) -> Outcome:
             ),
             text_response("Handled bypass."),
         ],
-        extra_args=["--sandbox", "--dangerously-skip-permissions"],
+        extra_args=("--sandbox", "--dangerously-skip-permissions"),
     )
-    ok, msg = assert_tool_lifecycle(ctx.recorder.events, status="approval", delay=30.0)
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    ok, msg = assert_tool_lifecycle(ctx.recorder.events, status="approval", delay=25.0)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_approval_outside_workspace(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Write outside workspace",
         [
             tool_call_response("write_file", {"Path": str(ctx.outside_dir / "outside.txt"), "Content": "outside\n"}),
             text_response("Handled outside write."),
         ],
+        extra_args=("--dangerously-skip-permissions",),
     )
     ok, msg = assert_tool_lifecycle(
         ctx.recorder.events, status="approval", delay=2.0, detail_contains="Edit outside workspace: outside.txt"
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_approval_read_outside_workspace(ctx: Ctx) -> Outcome:
     secret_file = ctx.outside_dir / "external.txt"
     secret_file.write_text("outside data\n", encoding="utf-8")
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Read outside workspace",
         [
             tool_call_response("read_file", {"Path": str(secret_file)}),
             text_response("Handled outside read."),
         ],
+        extra_args=("--dangerously-skip-permissions",),
     )
     ok, msg = assert_tool_lifecycle(
         ctx.recorder.events, status="approval", delay=2.0, detail_contains="Read outside workspace: external.txt"
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_approval_protected_env(ctx: Ctx) -> Outcome:
     env_file = ctx.workspace_dir / ".env"
     env_file.write_text("SECRET=123\n", encoding="utf-8")
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Read .env",
         [
             tool_call_response("read_file", {"Path": str(env_file)}),
             text_response("Handled .env read."),
         ],
-        extra_args=["--dangerously-skip-permissions"],
+        extra_args=("--dangerously-skip-permissions",),
     )
     ok, msg = assert_tool_lifecycle(
         ctx.recorder.events, status="approval", delay=2.0, detail_contains="File access: .env"
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_approval_protected_git(ctx: Ctx) -> Outcome:
@@ -354,22 +446,22 @@ def scenario_approval_protected_git(ctx: Ctx) -> Outcome:
     git_dir.mkdir(exist_ok=True)
     git_cfg = git_dir / "config"
     git_cfg.write_text("[core]\n\trepositoryformatversion = 0\n", encoding="utf-8")
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Read .git/config",
         [
             tool_call_response("read_file", {"Path": str(git_cfg)}),
             text_response("Handled .git/config read."),
         ],
-        extra_args=["--dangerously-skip-permissions"],
+        extra_args=("--dangerously-skip-permissions",),
     )
     ok, msg = assert_tool_lifecycle(
         ctx.recorder.events, status="approval", delay=2.0, detail_contains="File access: .git/config"
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_approval_artifact_feedback(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Write a plan for review",
         [
             tool_call_response(
@@ -386,38 +478,49 @@ def scenario_approval_artifact_feedback(ctx: Ctx) -> Outcome:
             ),
             text_response("Plan written."),
         ],
+        extra_args=("--dangerously-skip-permissions",),
     )
     ok, msg = assert_tool_lifecycle(ctx.recorder.events, status="approval", delay=None)
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_question_tool(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn(
-        "Ask me a multiple choice question",
+    ctx.mock.set_responses(
         [
             tool_call_response(
                 "ask_question",
                 {"questions": [{"question": "Which color do you prefer?", "options": ["Red", "Blue"]}]},
             ),
             text_response("Got it."),
-        ],
+        ]
     )
-    ok, msg = assert_tool_lifecycle(ctx.recorder.events, status="question", detail_contains="Which color")
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    with ctx.session() as pty:
+        send_prompt(pty, "Ask me a multiple choice question")
+        if ctx.recorder.wait_for(lambda ev: has_status(ev, "question"), timeout=15.0):
+            pty.wait_for_output("Red", timeout=5.0)
+            time.sleep(0.3)
+            pty.send("\r")  # Select first option ("Red")
+            ctx.recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=15.0)
+        ok, msg = assert_tool_lifecycle(ctx.recorder.events, status="question", detail_contains="Which color")
+        return Outcome(ok, msg, stdout=pty.output)
 
 
 def scenario_failed_api_error(ctx: Ctx) -> Outcome:
-    proc = ctx.run_turn("Trigger an API failure", [error_response(500, "Simulated upstream failure")])
+    out = ctx.run_tui_turn(
+        "Trigger an API failure",
+        [error_response(500, "Simulated upstream failure")],
+        wait_status="failed",
+    )
     ok, msg = assert_working_then_final(
         ctx.recorder.events, "agy", "failed", project=ctx.project, same_conversation=True
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
 
 
 def scenario_subagent_no_early_done(ctx: Ctx) -> Outcome:
     # 4 model turns: main invokes subagent -> main yields (Stop with fullyIdle=false) ->
     # subagent replies (isSubagent=true, ignored) -> main wakes up and finishes (Stop with fullyIdle=true).
-    proc = ctx.run_turn(
+    out = ctx.run_tui_turn(
         "Spawn a subagent",
         [
             tool_call_response(
@@ -428,6 +531,7 @@ def scenario_subagent_no_early_done(ctx: Ctx) -> Outcome:
             text_response("Subagent finished."),
             text_response("Main finished."),
         ],
+        timeout=25.0,
     )
     items = reqs(ctx.recorder.events)
     sets = [r for r in items if r.get("action") == "set"]
@@ -447,10 +551,68 @@ def scenario_subagent_no_early_done(ctx: Ctx) -> Outcome:
         else f"served={served} sets={[(s.get('status'), s.get('detail')) for s in sets]} "
         f"conv_ids={len(conv_ids)} events={brief(items)}"
     )
-    return Outcome(ok, msg, proc.returncode, proc.stdout, proc.stderr)
+    return Outcome(ok, msg, stdout=out)
+
+
+def scenario_second_turn_clears_previous(ctx: Ctx) -> Outcome:
+    ctx.mock.set_responses([text_response("First turn done."), text_response("Second turn done.")])
+    with ctx.session() as pty:
+        send_prompt(pty, "First turn")
+        if not ctx.recorder.wait_for(lambda ev: has_status(ev, "done"), timeout=15.0):
+            return Outcome(False, f"turn 1 never finished; got {brief(reqs(ctx.recorder.events))}", stdout=pty.output)
+        time.sleep(0.4)
+        send_prompt(pty, "Second turn")
+        ctx.recorder.wait_for(
+            lambda ev: sum(1 for e in ev if e["request"].get("status") == "done") >= 2, timeout=15.0
+        )
+        items = reqs(ctx.recorder.events)
+        dones = [r for r in items if r.get("action") == "set" and r.get("status") == "done"]
+        conv_ids = {r.get("conversationId") for r in items if r.get("conversationId")}
+        first_idx = items.index(dones[0]) if dones else -1
+        restarted = first_idx >= 0 and any(r.get("action") == "working_start" for r in items[first_idx + 1 :])
+        ok = (
+            len(dones) == 2
+            and len(conv_ids) == 1
+            and restarted
+            and "First turn done." in (dones[0].get("detail") or "")
+            and "Second turn done." in (dones[1].get("detail") or "")
+        )
+        msg = (
+            "two turns in one session: same conversationId, PreInvocation working_start between Dones"
+            if ok
+            else f"dones={[(d.get('detail'), d.get('conversationId')) for d in dones]} restarted={restarted} events={brief(items)}"
+        )
+        return Outcome(ok, msg, stdout=pty.output)
+
+
+def scenario_concurrent_sessions(ctx: Ctx) -> Outcome:
+    # A: slow reply. B: quick reply issued while A is still streaming. Lights must stay per session.
+    ctx.mock.set_responses([slow_text_response("A finished.", hold_seconds=4.0), text_response("B finished.")])
+    with ctx.session() as a, ctx.session() as b:
+        send_prompt(a, "Session A work")
+        if not ctx.mock.wait_served(1, timeout=10.0):
+            return Outcome(False, "session A never reached the model", stdout=a.output)
+        send_prompt(b, "Session B work")
+        ctx.recorder.wait_for(
+            lambda ev: sum(1 for e in ev if e["request"].get("status") == "done") >= 2, timeout=20.0
+        )
+        items = reqs(ctx.recorder.events)
+        sets = [r for r in items if r.get("action") == "set" and r.get("status") == "done"]
+        dones = {r.get("detail"): r.get("conversationId") for r in sets}
+        a_id, b_id = dones.get("A finished."), dones.get("B finished.")
+        starts = {r.get("conversationId") for r in items if r.get("action") == "working_start"}
+        done_order = [r.get("detail") for r in sets]
+        ok = bool(a_id) and bool(b_id) and a_id != b_id and starts == {a_id, b_id} and done_order == ["B finished.", "A finished."]
+        msg = (
+            "two sessions: distinct conversationIds, each with working_start + its own Done (B before A)"
+            if ok
+            else f"dones={dones} starts={sorted(map(str, starts))} order={done_order} events={brief(items)}"
+        )
+        return Outcome(ok, msg, stdout=a.output)
 
 
 SCENARIOS: list[tuple[str, Callable[[Ctx], Outcome]]] = [
+    ("non_interactive_known_gap", scenario_non_interactive_known_gap),
     ("hook_fail_open", scenario_hook_fail_open),
     ("done", scenario_done),
     ("question_text", scenario_question_text),
@@ -467,6 +629,8 @@ SCENARIOS: list[tuple[str, Callable[[Ctx], Outcome]]] = [
     ("question_tool", scenario_question_tool),
     ("failed_api_error", scenario_failed_api_error),
     ("subagent_no_early_done", scenario_subagent_no_early_done),
+    ("second_turn_clears_previous", scenario_second_turn_clears_previous),
+    ("concurrent_sessions", scenario_concurrent_sessions),
 ]
 
 
@@ -494,7 +658,7 @@ def run_scenario(ctx: Ctx, name: str, fn: Callable[[Ctx], Outcome]) -> ScenarioR
         message=outcome.message,
         events=ctx.recorder.events,
         exit_code=outcome.exit_code,
-        stdout=outcome.stdout,
+        stdout=strip_ansi(outcome.stdout),
         stderr=outcome.stderr,
     )
 
@@ -529,6 +693,7 @@ def main() -> int:
         workspace_dir.mkdir()
         outside_dir.mkdir()
 
+        seed_agy_state(home_dir, workspace_dir)
         install_agy_hooks(home_dir, cli_path)
 
         with SocketRecorder(Path(sock_tmp) / "ipc.sock") as recorder, MockGeminiServer() as mock_server:

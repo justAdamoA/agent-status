@@ -200,7 +200,7 @@ public enum AgyHookProcessor {
                 (args["toolSummary"] as? String)
                 ?? (args["CommandLine"] as? String).map { String($0.prefix(60)) }
                 ?? "Command needs approval"
-            return (summary, 30.0)
+            return (summary, 25.0)
         }
 
         // File reads/writes/edits requesting artifact feedback, targeting outside workspace, or accessing protected paths
@@ -246,24 +246,43 @@ public enum AgyHookProcessor {
     }
 
     private static func isOutsideAllowedPaths(path: String, workspaces: [String], artifactDir: String?) -> Bool {
-        let normalized = URL(fileURLWithPath: path).standardized.path
+        let normalized = canonicalPath(path)
         if normalized.hasPrefix("/tmp/") || normalized.hasPrefix("/private/tmp/") {
             return false
         }
         if let artifactDir, !artifactDir.isEmpty {
-            let normArt = URL(fileURLWithPath: artifactDir).standardized.path
+            let normArt = canonicalPath(artifactDir)
             if normalized == normArt || normalized.hasPrefix(normArt + "/") {
                 return false
             }
         }
         guard !workspaces.isEmpty else { return false }
         for ws in workspaces {
-            let normWs = URL(fileURLWithPath: ws).standardized.path
+            let normWs = canonicalPath(ws)
             if normalized == normWs || normalized.hasPrefix(normWs + "/") {
                 return false
             }
         }
         return true
+    }
+
+    /// Standardizes a path and resolves symlinks through the deepest existing ancestor so both
+    /// existing files and not-yet-created files inside symlinked workspaces compare consistently.
+    private static func canonicalPath(_ path: String) -> String {
+        var current = URL(fileURLWithPath: path).standardized
+        var missing: [String] = []
+        let fm = FileManager.default
+        while !fm.fileExists(atPath: current.path) {
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path { break }
+            missing.append(current.lastPathComponent)
+            current = parent
+        }
+        var resolved = current.resolvingSymlinksInPath().standardized
+        for component in missing.reversed() {
+            resolved.appendPathComponent(component)
+        }
+        return resolved.path
     }
 
     /// Reads the tail of a transcript JSONL file and returns the latest PLANNER_RESPONSE content.
