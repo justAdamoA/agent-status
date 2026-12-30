@@ -33,6 +33,7 @@ final class StatusStore: ObservableObject {
         case showLEDSymbols = "AgentStatus.ShowLEDSymbols"
         case passiveWatcherEnabled = "AgentStatus.PassiveWatcherEnabled"
         case notificationsEnabled = "AgentStatus.NotificationsEnabled"
+        case skipNotificationsWhenFocused = "AgentStatus.SkipNotificationsWhenFocused"
         case notificationTypes = "AgentStatus.NotificationTypes"
         case hotkeysEnabled = "AgentStatus.HotkeysEnabled"
         case hotkeyOrder = "AgentStatus.HotkeyOrder"
@@ -71,6 +72,9 @@ final class StatusStore: ObservableObject {
     @Published var showLEDSymbols: Bool { didSet { save(showLEDSymbols, .showLEDSymbols) } }
     @Published var passiveWatcherEnabled: Bool { didSet { save(passiveWatcherEnabled, .passiveWatcherEnabled) } }
     @Published var notificationsEnabled: Bool { didSet { save(notificationsEnabled, .notificationsEnabled) } }
+    @Published var skipNotificationsWhenFocused: Bool {
+        didSet { save(skipNotificationsWhenFocused, .skipNotificationsWhenFocused) }
+    }
     @Published var enabledNotificationTypes: Set<LightStatus> {
         didSet { save(enabledNotificationTypes.map(\.rawValue).sorted(), .notificationTypes) }
     }
@@ -117,6 +121,7 @@ final class StatusStore: ObservableObject {
         showLEDSymbols = Self.load(defaults, .showLEDSymbols, true)
         passiveWatcherEnabled = Self.load(defaults, .passiveWatcherEnabled, true)
         notificationsEnabled = Self.load(defaults, .notificationsEnabled, true)
+        skipNotificationsWhenFocused = Self.load(defaults, .skipNotificationsWhenFocused, true)
         enabledNotificationTypes =
             defaults.stringArray(forKey: Key.notificationTypes.rawValue)
             .map { Set($0.compactMap(LightStatus.init(rawValue:))) } ?? Set(LightStatus.allCases)
@@ -496,6 +501,18 @@ final class StatusStore: ObservableObject {
 
     func shouldNotify(for status: LightStatus) -> Bool {
         !isQuietModeActive && notificationsEnabled && enabledNotificationTypes.contains(status)
+    }
+
+    func shouldNotify(for event: StatusEvent, frontmostBundleId: String? = nil) -> Bool {
+        guard shouldNotify(for: event.status) else { return false }
+        if skipNotificationsWhenFocused,
+            let eventBundleId = event.focus?.bundleId, !eventBundleId.isEmpty,
+            let frontmostBundleId, !frontmostBundleId.isEmpty,
+            eventBundleId.caseInsensitiveCompare(frontmostBundleId) == .orderedSame
+        {
+            return false
+        }
+        return true
     }
 
     func toggleNotificationType(_ status: LightStatus) {

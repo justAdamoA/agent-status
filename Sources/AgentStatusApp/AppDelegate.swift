@@ -95,7 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     style: self.store.audioStyle
                 )
             }
-            if self.store.shouldNotify(for: event.status) {
+            let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            if self.store.shouldNotify(for: event, frontmostBundleId: frontmostBundleId) {
                 self.notificationManager.post(for: event)
             }
         }
@@ -675,6 +676,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addToggle(to: notifMenu, "Enabled", isOn: store.notificationsEnabled) { [weak self] in
             self?.toggleNotificationsEnabled()
         }
+        let skipFocusedItem = addToggle(
+            to: notifMenu, "Skip When App Focused", isOn: store.skipNotificationsWhenFocused
+        ) { [weak self] in self?.store.skipNotificationsWhenFocused.toggle() }
+        skipFocusedItem.isEnabled = store.notificationsEnabled
         notifMenu.addItem(.separator())
         for status in LightStatus.allCases {
             let item = addToggle(

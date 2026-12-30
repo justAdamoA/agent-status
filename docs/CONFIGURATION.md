@@ -22,6 +22,7 @@ All visual and audio preferences are available from the same menu, opened from e
 | **Audio → Style** | `All the same ding`, `Different per status` | `Different per status` | Same: `Glass` for all · Different: 🟢 `Glass`, 🔴 `Basso`, 🔵 `Ping`, 🟡 `Submarine` |
 | **Audio → Preview** | Preview Done / Failed / Question / Approval | — | Plays each status sound at the current volume |
 | **Notifications → Enabled** | On / Off | On | Master switch to enable or completely disable top-right macOS notification banners |
+| **Notifications → Skip When App Focused** | On / Off | On | Skips macOS notification banners when the agent's terminal/app is already frontmost (pill lights and sounds still trigger) |
 | **Notifications → Types** | 🟢 `Done`, 🔴 `Failed`, 🔵 `Question`, 🟡 `Approval` | All checked | Toggle macOS notification banners per status; clicking a banner focuses that terminal and clears the light |
 | **Hotkeys → Enabled** | On / Off | On | Global shortcuts (`⌃⌥⌘D` Done, `⌃⌥⌘F` Failed, `⌃⌥⌘Q` Question, `⌃⌥⌘A` Approval) that pop & focus one event at a time (no Accessibility permission required) |
 | **Hotkeys → Order** | `Latest → Earliest`, `Earliest → Latest` | `Latest → Earliest` | Controls which waiting event is focused & dismissed first when multiple events share a light |

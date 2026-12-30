@@ -447,6 +447,7 @@ final class TestRunner {
         assertEqual(store.showLEDSymbols, true, "default showLEDSymbols")
         assertEqual(store.passiveWatcherEnabled, true, "default passiveWatcherEnabled")
         assertEqual(store.notificationsEnabled, true, "default notificationsEnabled")
+        assertEqual(store.skipNotificationsWhenFocused, true, "default skipNotificationsWhenFocused")
         assertEqual(store.enabledNotificationTypes, Set(LightStatus.allCases), "default notification types")
         assertEqual(store.hotkeysEnabled, true, "default hotkeysEnabled")
         assertEqual(store.hotkeyOrder, .latestFirst, "default hotkeyOrder")
@@ -470,6 +471,7 @@ final class TestRunner {
         store.showLEDSymbols = false
         store.passiveWatcherEnabled = false
         store.notificationsEnabled = false
+        store.skipNotificationsWhenFocused = false
         store.toggleNotificationType(.done)
         store.hotkeysEnabled = false
         store.hotkeyOrder = .earliestFirst
@@ -493,6 +495,7 @@ final class TestRunner {
         assertEqual(reloaded.showLEDSymbols, false, "persisted showLEDSymbols")
         assertEqual(reloaded.passiveWatcherEnabled, false, "persisted passiveWatcherEnabled")
         assertEqual(reloaded.notificationsEnabled, false, "persisted notificationsEnabled")
+        assertEqual(reloaded.skipNotificationsWhenFocused, false, "persisted skipNotificationsWhenFocused")
         assertEqual(reloaded.enabledNotificationTypes.contains(.done), false, "persisted notification types")
         assertEqual(reloaded.hotkeysEnabled, false, "persisted hotkeysEnabled")
         assertEqual(reloaded.hotkeyOrder, .earliestFirst, "persisted hotkeyOrder")
@@ -703,6 +706,46 @@ final class TestRunner {
         assertEqual(store.shouldNotify(for: .approval), false, "toggled off approval notifications")
         store.toggleNotificationType(.approval)
         assertEqual(store.shouldNotify(for: .approval), true, "toggled on approval notifications")
+
+        // Skip macOS notification banners when the event's app is already frontmost
+        let itermEvent = StatusEvent(
+            status: .done,
+            agent: "agy",
+            project: "demo",
+            focus: FocusTarget(bundleId: "com.googlecode.iterm2")
+        )
+        let noFocusEvent = StatusEvent(status: .done, agent: "agy", project: "demo")
+        assertEqual(
+            store.shouldNotify(for: itermEvent, frontmostBundleId: "com.googlecode.iterm2"),
+            false,
+            "skips banner when event app is frontmost"
+        )
+        assertEqual(
+            store.shouldNotify(for: itermEvent, frontmostBundleId: "COM.GOOGLECODE.ITERM2"),
+            false,
+            "frontmost bundleId check is case-insensitive"
+        )
+        assertEqual(
+            store.shouldNotify(for: itermEvent, frontmostBundleId: "com.apple.Safari"),
+            true,
+            "posts banner when a different app is frontmost"
+        )
+        assertEqual(
+            store.shouldNotify(for: itermEvent, frontmostBundleId: nil),
+            true,
+            "posts banner when frontmost app is unknown"
+        )
+        assertEqual(
+            store.shouldNotify(for: noFocusEvent, frontmostBundleId: "com.googlecode.iterm2"),
+            true,
+            "posts banner when event has no focus target"
+        )
+        store.skipNotificationsWhenFocused = false
+        assertEqual(
+            store.shouldNotify(for: itermEvent, frontmostBundleId: "com.googlecode.iterm2"),
+            true,
+            "posts banner when skipNotificationsWhenFocused is disabled"
+        )
     }
 
     private func testStatusStoreClickActions() {
