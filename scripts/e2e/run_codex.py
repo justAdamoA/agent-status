@@ -443,15 +443,57 @@ def scenario_question_interrupt(ctx: Ctx) -> str:
     return "Esc cleared the pending structured Question; delayed model output did not re-light the session"
 
 
-def select_approval_option(pty: PtySession, label: str) -> None:
-    assert pty.wait_for_output(label, timeout=5), f"approval option did not mount: {label}"
-    screen = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", pty.output)
-    matches = re.findall(r"\b([1-9])\.\s*" + re.escape(label), screen)
-    assert matches, f"could not find numbered approval option: {label}"
-    for _ in range(int(matches[-1]) - 1):
-        pty.send("\x1b[B")
-        time.sleep(0.15)
-    pty.send("\r")
+def select_approval_option(ctx: Ctx, pty: PtySession, label: str, shortcut: str) -> None:
+    attention = lights(ctx.server.status())
+    assert len(attention) == 1 and attention[0].get("status") == "approval", attention
+    approval = attention[0]
+    assert approval.get("id") and approval.get("conversationId"), approval
+    trace: dict[str, Any] = {"label": label, "shortcut": shortcut, "approvalId": approval["id"], "attempts": []}
+    ctx.snapshots.setdefault("approval_inputs", []).append(trace)
+    started = time.monotonic()
+    last_output, stable_since = "", started
+    first_state_offset: int | None = None
+    last_sent: float | None = None
+    while time.monotonic() - started < 5:
+        now = time.monotonic()
+        output = pty.output
+        if output != last_output:
+            last_output, stable_since = output, now
+        states = list(re.finditer(r"\x1b\]7501;state=([^\x1b\x07]*)(?:\x1b\\|\x07)", output))
+        state = states[-1] if states else None
+        permission = state is not None and state[1].startswith("blocked:") and ":kind=permission" in state[1]
+        trace["terminalState"] = state[1] if state else None
+        # Scrollback retains the old option. A later terminal state acknowledges
+        # dismissal even when the native tool/Interrupt hook has not arrived yet.
+        if (last_sent is not None and state is not None and first_state_offset is not None
+                and state.start() > first_state_offset and not permission):
+            trace["acknowledgement"] = "terminal"
+            return
+        current = lights(ctx.server.status())
+        pending = any(e.get("id") == approval["id"] and e.get("conversationId") == approval["conversationId"]
+                      for e in current)
+        if not pending:
+            assert not any(e.get("status") == "approval" for e in current), "approval request changed before acknowledgement"
+            assert last_sent is not None, "approval request resolved before its option was selected"
+            trace["acknowledgement"] = "native"
+            return
+        frame = output[state.end():] if permission else ""
+        option_offset = frame.rfind(label)
+        frame_end = frame.rfind("\x1b[?2026l")
+        complete = option_offset >= 0 and frame_end > option_offset and frame_end > frame.rfind("\x1b[?2026h")
+        # Codex drains typeahead after painting a newly shown modal. Wait for the
+        # full frame to settle, then retry only this pending request if necessary.
+        # Space attempts beyond Codex's one-second guard for press-only terminals.
+        if (complete and now - stable_since >= 0.1 and len(trace["attempts"]) < 4
+                and (last_sent is None or now - last_sent >= 1.25)):
+            if first_state_offset is None:
+                first_state_offset = state.start()
+            trace["attempts"].append({"elapsed": round(now - started, 3)})
+            pty.send(shortcut)
+            last_sent = now
+        time.sleep(0.05)
+    assert trace["attempts"], f"approval UI never mounted a settled option: {label}"
+    raise AssertionError(f"approval input was not acknowledged after {len(trace['attempts'])} attempts; {trace}")
 
 
 def scenario_permission_denied(ctx: Ctx) -> str:
@@ -462,7 +504,7 @@ def scenario_permission_denied(ctx: Ctx) -> str:
     with ctx.session() as pty:
         send_prompt(pty, "Create denied.txt with approval")
         ctx.paused("approval", "touch denied.txt")
-        select_approval_option(pty, "No, and tell Codex what to do differently")
+        select_approval_option(ctx, pty, "No, and tell Codex what to do differently", "\x1b")
         ctx.cleared_and_quiet(before=("approval",))
         assert not (ctx.workspace / "denied.txt").exists(), "denied command executed"
         assert ctx.mock.served == 1, "denied turn unexpectedly resumed model sampling"
@@ -504,10 +546,7 @@ def scenario_approval_exec_command(ctx: Ctx) -> str:
         assert len(attention) == 1 and attention[0].get("conversationId") == session_id, state
         assert "echo codex-escalated-ok" in (attention[0].get("detail") or ""), attention
         assert not state.get("working"), "Working remained active while awaiting approval"
-        assert pty.wait_for_output("Yes, proceed", timeout=5), "approval UI never mounted"
-        # Codex can suppress an early second Enter as a held submit key on this
-        # press-only PTY. The explicit allow-once shortcut is a distinct key.
-        pty.send("y")
+        select_approval_option(ctx, pty, "Yes, proceed", "y")
         assert ctx.mock.wait_served(2), "approved command never reached the next model request"
         assert ctx.has_event("PostToolUse"), "approved command never completed"
         state = ctx.server.status()

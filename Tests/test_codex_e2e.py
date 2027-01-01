@@ -250,45 +250,176 @@ class MockTests(unittest.TestCase):
             self.assertNotIn(b'"type": "response.completed"', output)
 
 
+class ApprovalClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class ApprovalTerminal:
+    def __init__(self, clock, text, *, discard=0, frame_end_at=0):
+        self.clock, self.text = clock, text
+        self.discard, self.frame_end_at = discard, frame_end_at
+        self.sent = []
+        self.decisions = []
+        self.accepted = None
+        self.hide_terminal_ack = False
+
+    @property
+    def output(self):
+        output = "\x1b]7501;state=blocked:app=codex:kind=permission\x1b\\\x1b[?2026h" + self.text
+        if self.clock.now >= self.frame_end_at:
+            output += "\x1b[?2026l"
+        if self.accepted and not self.hide_terminal_ack:
+            state = "working" if self.accepted == "y" else "idle"
+            # Keep the old option text in scrollback after the dialog closes.
+            output += f"\x1b]7501;state={state}:app=codex\x1b\\\x1b[?2026h\x1b[J\x1b[?2026l"
+        return output
+
+    def wait_for_output(self, text, **_):
+        return text in self.output
+
+    def send(self, data):
+        self.sent.append(data)
+        if data in ("y", "\x1b", "\r"):
+            self.decisions.append((self.clock.now, data))
+            # Model both Codex boundaries: Enter suppression and input discarded
+            # while a newly rendered approval modal drains buffered typeahead.
+            if data != "\r" and len(self.decisions) > self.discard and self.clock.now >= self.frame_end_at:
+                self.accepted = data
+
+
 class RunnerTests(unittest.TestCase):
-    def approval_context(self, output):
-        approved = threading.Event()
-        approval = final_event("approval") | {"detail": "echo codex-escalated-ok"}
+    def approval_context(self, output, *, discard=0, frame_end_at=0, focus=None):
+        clock = ApprovalClock()
+        pty = ApprovalTerminal(clock, output, discard=discard, frame_end_at=frame_end_at)
+        approval = final_event("approval") | {"id": "approval-1", "detail": "echo codex-escalated-ok"}
+        if focus is not None:
+            approval["focus"] = focus
         paused = {"active": {"approval": [approval]}, "working": []}
         resumed = {"active": {}, "working": [{"id": "root"}]}
-        pty = Mock()
-        pty.wait_for_output.side_effect = lambda text, **_: text in output
-
-        def send(data):
-            # A press-only terminal cannot distinguish a second Enter from a held
-            # submit key. Codex's view-transition guard consumes that early Enter.
-            if data == "y":
-                approved.set()
-
-        pty.send.side_effect = send
         ctx = Mock()
+        ctx.env, ctx.snapshots = {}, {}
+        ctx.workspace = Path("/tmp/unused/workspace")
         ctx.session.return_value = contextlib.nullcontext(pty)
-        ctx.server.status.side_effect = lambda: resumed if approved.is_set() else paused
+        ctx.server.status.side_effect = lambda: (
+            resumed if pty.accepted == "y" else {"active": {}, "working": []} if pty.accepted else paused
+        )
         ctx.server.wait_for.side_effect = lambda condition: self.assertTrue(condition())
         ctx.server.notifications = [approval]
+        ctx.server.events = [hook()]
+        if focus is not None:
+            ctx.server.events[0]["request"]["focus"] = focus
         ctx.identity.return_value = ("root", "turn", Path("/unused"))
-        ctx.mock.wait_served.side_effect = lambda count: count == 2 and approved.is_set()
-        ctx.has_event.side_effect = lambda name: name == "PostToolUse" and approved.is_set()
-        ctx.finish.side_effect = lambda *_, **__: self.assertTrue(approved.is_set())
-        return ctx, pty
+        ctx.mock.wait_served.side_effect = lambda count: count == 2 and pty.accepted == "y"
+        ctx.mock.served = 1
+        ctx.has_event.side_effect = lambda name: name == "PostToolUse" and pty.accepted == "y"
+
+        def finish(*_, **__):
+            self.assertEqual(pty.accepted, "y")
+            final = final_event()
+            if focus is not None:
+                final["focus"] = focus
+            ctx.verified_state = {"active": {"done": [final]}, "working": []}
+            ctx.server.notifications.append(final)
+
+        ctx.finish.side_effect = finish
+        ctx.cleared_and_quiet.side_effect = lambda **_: self.assertEqual(pty.accepted, "\x1b")
+        return ctx, pty, clock
 
     def test_approval_resumes_when_early_enter_is_suppressed(self):
-        ctx, pty = self.approval_context("1. Yes, proceed (y)\n2. Yes, and don't ask again (p)")
-        suite.scenario_approval_exec_command(ctx)
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)\n2. Yes, and don't ask again (p)")
+        with patch.object(suite, "time", clock):
+            suite.scenario_approval_exec_command(ctx)
         ctx.finish.assert_called_once_with("done", "Escalated command done.", allow_approval=True)
 
     def test_approval_requires_allow_once_option_before_sending_a_decision(self):
-        ctx, pty = self.approval_context("Yes, and don't ask again (p)")
-        with self.assertRaisesRegex(AssertionError, "approval UI never mounted"):
+        ctx, pty, clock = self.approval_context("Yes, and don't ask again (p)")
+        with patch.object(suite, "time", clock), self.assertRaisesRegex(AssertionError, "approval UI never mounted"):
             suite.scenario_approval_exec_command(ctx)
-        self.assertEqual(pty.send.call_count, 1, "sent an approval decision without the allow-once option")
+        self.assertEqual(len(pty.sent), 1, "sent an approval decision without the allow-once option")
         ctx.mock.wait_served.assert_not_called()
         ctx.finish.assert_not_called()
+
+    def test_approval_recovers_when_first_shortcut_is_drained(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)", discard=1)
+        with patch.object(suite, "time", clock):
+            suite.scenario_approval_exec_command(ctx)
+        self.assertEqual([key for _, key in pty.decisions], ["y", "y"])
+        self.assertGreater(pty.decisions[1][0] - pty.decisions[0][0], 1.0, "retried inside the held-key guard")
+        ctx.finish.assert_called_once()
+
+    def test_focus_approval_uses_the_same_driver_after_drained_input(self):
+        focus = {"bundleId": "com.googlecode.iterm2", "itermSessionId": "w0t0p0:CODEX-FOCUS", "tmuxPane": "%91"}
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)", discard=1, focus=focus)
+        with patch.object(suite, "time", clock):
+            suite.scenario_focus_env_forwarded(ctx)
+        self.assertEqual([key for _, key in pty.decisions], ["y", "y"])
+        self.assertIn("completed_with_focus", ctx.snapshots)
+
+    def test_approval_waits_until_the_option_frame_finishes(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)", frame_end_at=0.2)
+        with patch.object(suite, "time", clock):
+            suite.scenario_approval_exec_command(ctx)
+        self.assertGreaterEqual(pty.decisions[0][0], 0.2)
+        self.assertEqual(len(pty.decisions), 1)
+
+    def test_terminal_acknowledgement_stops_retries_while_native_hook_is_delayed(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)")
+        ctx.server.status.side_effect = None  # Native state still shows Approval after the UI accepts.
+        ctx.server.status.return_value = {"active": {"approval": ctx.server.notifications}, "working": []}
+        with patch.object(suite, "time", clock):
+            suite.select_approval_option(ctx, pty, "Yes, proceed", "y")
+        self.assertEqual([key for _, key in pty.decisions], ["y"])
+
+    def test_native_acknowledgement_stops_retries_without_another_terminal_frame(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)")
+        pty.hide_terminal_ack = True
+        with patch.object(suite, "time", clock):
+            suite.select_approval_option(ctx, pty, "Yes, proceed", "y")
+        self.assertEqual([key for _, key in pty.decisions], ["y"])
+        self.assertEqual(ctx.snapshots["approval_inputs"][0]["acknowledgement"], "native")
+
+    def test_approval_does_not_use_scrollback_after_the_modal_closes(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)")
+        pty.accepted = "y"
+        ctx.server.status.side_effect = None
+        ctx.server.status.return_value = {"active": {"approval": ctx.server.notifications}, "working": []}
+        with patch.object(suite, "time", clock), self.assertRaisesRegex(AssertionError, "approval UI never mounted"):
+            suite.select_approval_option(ctx, pty, "Yes, proceed", "y")
+        self.assertEqual(pty.decisions, [])
+
+    def test_approval_never_retries_a_replacement_request(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)", discard=100)
+        original = ctx.server.notifications[0]
+        ctx.server.status.side_effect = lambda: {
+            "active": {"approval": [original if clock.now < 0.5 else original | {"id": "approval-2"}]},
+            "working": [],
+        }
+        with patch.object(suite, "time", clock), self.assertRaisesRegex(AssertionError, "approval request changed"):
+            suite.select_approval_option(ctx, pty, "Yes, proceed", "y")
+        self.assertEqual([key for _, key in pty.decisions], ["y"])
+
+    def test_unacknowledged_approval_has_bounded_retries_and_diagnostics(self):
+        ctx, pty, clock = self.approval_context("1. Yes, proceed (y)", discard=100)
+        with patch.object(suite, "time", clock), self.assertRaisesRegex(AssertionError, "approval input was not acknowledged"):
+            suite.scenario_approval_exec_command(ctx)
+        self.assertLessEqual(clock.now, 5.1)
+        self.assertLessEqual(len(pty.decisions), 4)
+        self.assertEqual(len(ctx.snapshots["approval_inputs"][0]["attempts"]), len(pty.decisions))
+        ctx.mock.wait_served.assert_not_called()
+
+    def test_denial_recovers_when_first_shortcut_is_drained(self):
+        ctx, pty, clock = self.approval_context("3. No, and tell Codex what to do differently (esc)", discard=1)
+        with patch.object(suite, "time", clock):
+            suite.scenario_permission_denied(ctx)
+        self.assertEqual([key for _, key in pty.decisions], ["\x1b", "\x1b"])
+        ctx.cleared_and_quiet.assert_called_once_with(before=("approval",))
 
     def test_verified_concurrent_state_survives_session_cleanup(self):
         from types import SimpleNamespace
